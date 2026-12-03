@@ -769,14 +769,17 @@ class Sipd extends WebRobot {
     /**
      * Do dismiss modal.
      *
-     * @param {string} button
+     * @param {string|string[]} button
      * @returns {Promise<boolean>}
      */
-    doDismissModal(button = 'Mengerti') {
+    doDismissModal(button = ['Mengerti', 'Lewati']) {
+        const dismiss = (Array.isArray(button) ? button : [button])
+            .map(a => `text()="${a}"`)
+            .join(' or ');
         return this.works([
             [w => this.waitForPresence(By.xpath('//section[contains(@class,"chakra-modal__content")]'), {timeout: this.wait})],
-            [w => this.doDismiss(By.xpath('//h2'),
-                By.xpath(`//button[text()="${button}"]`)), w => w.getRes(0)],
+            [w => this.doDismiss({el: w.getRes(0), data: By.xpath('.//h2')},
+                {el: w.getRes(0), data: By.xpath(`.//button[${dismiss}]`)}), w => w.getRes(0)],
             [w => this.sleep(this.opdelay), w => w.getRes(0)],
             [w => Promise.resolve(w.getRes(0) ? true : false)],
         ]);
