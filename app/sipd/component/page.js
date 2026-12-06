@@ -79,7 +79,11 @@ class SipdComponentPage extends SipdComponent {
      * @returns {Promise<any>}
      */
     doPostSetup() {
-        return this.parent.dismissStatuses();
+        return this.works([
+            [w => this.options.wrapper.findElements(By.xpath('.//section/button[contains(@title,"Sembunyikan")]')),
+                w => this.options.wrapper],
+            [w => w.getRes(0)[0].click(), w => w.getRes(0)?.length],
+        ]);
     }
 
     /**

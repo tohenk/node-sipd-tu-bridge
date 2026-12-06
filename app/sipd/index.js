@@ -37,6 +37,16 @@ const _ = require('@ntlab/ntlib/translator');
 const dtag = 'core';
 
 /**
+ * SIPD Bridge message.
+ *
+ * @typedef {Object} SipdBridgeMessage
+ * @property {string} type Type (alert or message)
+ * @property {?string} title Title
+ * @property {string} message Message
+ * @property {?string} description Description
+ */
+
+/**
  * SIPD Penatausahaan automation using Selenium.
  *
  * @author Toha <tohenk@yahoo.com>
@@ -165,7 +175,6 @@ class Sipd extends WebRobot {
      */
     doPostLogin() {
         return this.works([
-            [w => this.dismissStatuses()],
             [w => this.checkMessages()],
             [w => this.dismissUpdate()],
             [w => this.savePageSnapshot('full')],
@@ -290,7 +299,7 @@ class Sipd extends WebRobot {
     /**
      * Get SIPD messages.
      *
-     * @returns {Promise<string[]>}
+     * @returns {Promise<SipdBridgeMessage[]>}
      */
     getMessages() {
         return this.driver.executeScript('return SipdBridge?.getMessages()');
@@ -299,7 +308,7 @@ class Sipd extends WebRobot {
     /**
      * Get SIPD last message.
      *
-     * @returns {Promise<string>}
+     * @returns {Promise<SipdBridgeMessage>}
      */
     getLastMessage() {
         return this.driver.executeScript('return SipdBridge?.getLastMessage()');
@@ -371,12 +380,17 @@ class Sipd extends WebRobot {
      */
     confirmSubmission(clicker, options = null) {
         options = options || {};
-        const success = message => {
-            return message === null ||
-                message.toLowerCase().includes('berhasil') ||
-                message.toLowerCase().includes('dibuat');
+        const success = m => {
+            if (m) {
+                return m.type !== 'alert' &&
+                    (
+                        m.message?.toLowerCase().includes('berhasil') ||
+                        m.message?.toLowerCase().includes('dibuat')
+                    );
+            }
+            return true;
         }
-        const errmsg = message => typeof options.onerror === 'function' ? options.onerror(message) : message;
+        const errmsg = msg => typeof options.onerror === 'function' ? options.onerror(msg) : msg;
         let retry = options.retry || 1;
         return new Promise((resolve, reject) => {
             const f = () => {
@@ -387,9 +401,9 @@ class Sipd extends WebRobot {
                     [w => this.waitSpinner(w.getRes(1), typeof options.spinner === 'string' ? options.spinner : null), w => options.spinner],
                     [w => this.sleep(this.opdelay)],
                     [w => this.getLastMessage()],
-                    [w => Promise.resolve(this.debug(dtag)(_('Form submit return %message%', {message: w.getRes(4)}))), w => w.getRes(4)],
+                    [w => Promise.resolve(this.debug(dtag)(_('Form submit return %message%', {message: w.getRes(4)?.message}))), w => w.getRes(4)],
                     [w => Promise.resolve(w.getRes(1)), w => success(w.getRes(4))],
-                    [w => Promise.reject(SipdOperationError.create(errmsg(w.getRes(4)))), w => !w.getRes(6)],
+                    [w => Promise.reject(SipdOperationError.create(errmsg(w.getRes(4)?.message))), w => !w.getRes(6)],
                 ])
                 .then(res => resolve(res))
                 .catch(err => {
@@ -687,12 +701,19 @@ class Sipd extends WebRobot {
             [w => this.getMessages()],
             [w => new Promise((resolve, reject) => {
                 let error;
-                /** @type {string[]} */
+                /** @type {SipdBridgeMessage[]} */
                 const messages = w.getRes(0);
-                for (const message of messages) {
-                    this.debug(dtag)(_('Message: %message%', {message}));
-                    if (error === undefined && message.match(/(gagal|failed)/)) {
-                        error = message;
+                for (const m of messages) {
+                    this.debug(dtag)(_('Message: %message%', {message: m.message}));
+                    if (m.description) {
+                        this.debug(dtag)(_('Message: %message%', {message: m.description}));
+                    }
+                    if (error === undefined) {
+                        if (m.type === 'alert') {
+                            error = m.message;
+                        } else if (m.message?.match(/(gagal|failed)/)) {
+                            error = m.message;
+                        }
                     }
                 }
                 if (error) {
@@ -701,34 +722,6 @@ class Sipd extends WebRobot {
                 resolve();
             }), w => w.getRes(0).length],
         ]);
-    }
-
-    /**
-     * Dismiss status notification.
-     *
-     * @returns {Promise<any>}
-     */
-    dismissStatuses() {
-        return new Promise((resolve, reject) => {
-            const timer = new SipdTimer({delta: 60});
-            const f = () => {
-                this.works([
-                    [w => this.findElements(By.xpath('//div[@role="status"]'))],
-                    [w => Promise.resolve(w.getRes(0).length ? true : false)],
-                ])
-                .then(res => {
-                    if (res) {
-                        timer.check(t => this.debug(dtag)(_('Still waiting status dismissing after %duration%...',
-                            {duration: t.elapsedTime})));
-                        setTimeout(() => f(), this.loopdelay);
-                    } else {
-                        resolve();
-                    }
-                })
-                .catch(err => reject(err));
-            }
-            f();
-        });
     }
 
     /**
@@ -1412,60 +1405,79 @@ class Sipd extends WebRobot {
             'dGF0ZVtjbGFzc25hbWVdID0gJ3JlbW92ZWQnOw0KICAgICAgICAgICAgICAgICAgICAgICAgfQ0KICAg' +
             'ICAgICAgICAgICAgICAgICB9DQogICAgICAgICAgICAgICAgfQ0KICAgICAgICAgICAgfSk7DQogICAg' +
             'ICAgIH0NCiAgICB9LA0KICAgIGdldE9ic2VydmVkQ2hpbGRyZW4oKSB7DQogICAgICAgIHJldHVybiB0' +
-            'aGlzLm9ic2VydmVzID8/IHt9Ow0KICAgIH0sDQogICAgbG9nKGVsKSB7DQogICAgICAgIGlmIChlbCkg' +
-            'ew0KICAgICAgICAgICAgdGhpcy5vYnNlcnZlKGVsLCAoKSA9PiBjb25zb2xlLmxvZyhlbCkpOw0KICAg' +
-            'ICAgICB9DQogICAgfSwNCiAgICBsb2dNZXNzYWdlKGVsKSB7DQogICAgICAgIGlmIChlbCkgew0KICAg' +
-            'ICAgICAgICAgdGhpcy5vYnNlcnZlKGVsLCAoKSA9PiB0aGlzLmFkZE1lc3NhZ2UoZWwpKTsNCiAgICAg' +
-            'ICAgfQ0KICAgIH0sDQogICAgYWRkTWVzc2FnZShlbCwgc2VsZWN0b3IgPSAnZGl2W3JvbGU9InN0YXR1' +
-            'cyJdJywgY2xlYW4gPSB0cnVlKSB7DQogICAgICAgIGlmIChlbCkgew0KICAgICAgICAgICAgaWYgKHRo' +
-            'aXMubWVzc2FnZXMgPT09IHVuZGVmaW5lZCkgew0KICAgICAgICAgICAgICAgIHRoaXMubWVzc2FnZXMg' +
-            'PSBbXTsNCiAgICAgICAgICAgIH0NCiAgICAgICAgICAgIGNvbnN0IHN0YXR1cyA9IGVsLnF1ZXJ5U2Vs' +
-            'ZWN0b3Ioc2VsZWN0b3IpOw0KICAgICAgICAgICAgaWYgKHN0YXR1cykgew0KICAgICAgICAgICAgICAg' +
-            'IHRoaXMubWVzc2FnZXMucHVzaChzdGF0dXMudGV4dENvbnRlbnQpOw0KICAgICAgICAgICAgICAgIGlm' +
-            'IChjbGVhbikgew0KICAgICAgICAgICAgICAgICAgICBlbC5yZW1vdmUoKTsNCiAgICAgICAgICAgICAg' +
-            'ICB9DQogICAgICAgICAgICB9DQogICAgICAgIH0NCiAgICB9LA0KICAgIGdldE1lc3NhZ2VzKCkgew0K' +
-            'ICAgICAgICByZXR1cm4gdGhpcy5tZXNzYWdlcyA/IHRoaXMubWVzc2FnZXMgOiBbXTsNCiAgICB9LA0K' +
-            'ICAgIGdldExhc3RNZXNzYWdlKCkgew0KICAgICAgICBjb25zdCBtZXNzYWdlcyA9IHRoaXMuZ2V0TWVz' +
-            'c2FnZXMoKTsNCiAgICAgICAgcmV0dXJuIG1lc3NhZ2VzLmxlbmd0aCA/IG1lc3NhZ2VzW21lc3NhZ2Vz' +
-            'Lmxlbmd0aCAtIDFdIDogbnVsbDsNCiAgICB9LA0KICAgIGNsZWFyTWVzc2FnZXMoKSB7DQogICAgICAg' +
-            'IHRoaXMubWVzc2FnZXMgPSBbXTsNCiAgICB9LA0KICAgIGlzRXJyb3IoKSB7DQogICAgICAgIHJldHVy' +
-            'biB0aGlzLnN0YXRlcz8uZXJyb3I7DQogICAgfSwNCiAgICBpc0xvYWRpbmcgKCkgew0KICAgICAgICBy' +
-            'ZXR1cm4gdGhpcy5zdGF0ZXM/LmxvYWRpbmc7DQogICAgfSwNCiAgICBpbml0KGRhdGEpIHsNCiAgICAg' +
-            'ICAgY29uc3QgeiA9IGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdaRVVTJyk7DQogICAgICAgIGlmICh6' +
-            'ICYmIEFycmF5LmlzQXJyYXkoZGF0YSkpIHsNCiAgICAgICAgICAgIGNvbnN0IG8gPSB0aGlzLm9ic2Vy' +
-            'dmUoeiwgbXV0YXRpb24gPT4gew0KICAgICAgICAgICAgICAgIGxldCBpZHggPSAwOw0KICAgICAgICAg' +
-            'ICAgICAgIHdoaWxlICh0cnVlKSB7DQogICAgICAgICAgICAgICAgICAgIGlmIChpZHggPT09IGRhdGEu' +
-            'bGVuZ3RoKSB7DQogICAgICAgICAgICAgICAgICAgICAgICBicmVhazsNCiAgICAgICAgICAgICAgICAg' +
-            'ICAgfQ0KICAgICAgICAgICAgICAgICAgICBjb25zdCBkdCA9IGRhdGFbaWR4XTsNCiAgICAgICAgICAg' +
-            'ICAgICAgICAgY29uc3QgZWwgPSB6LnF1ZXJ5U2VsZWN0b3IoZHQuc2VsZWN0b3IpOw0KICAgICAgICAg' +
-            'ICAgICAgICAgICBpZiAodHlwZW9mIGR0LmNhbGxiYWNrID09PSAnZnVuY3Rpb24nKSB7DQogICAgICAg' +
-            'ICAgICAgICAgICAgICAgICBjb25zdCByZXR2YWwgPSBkdC5jYWxsYmFjayhlbCk7DQogICAgICAgICAg' +
-            'ICAgICAgICAgICAgICBpZiAocmV0dmFsKSB7DQogICAgICAgICAgICAgICAgICAgICAgICAgICAgaWR4' +
-            'Kys7DQogICAgICAgICAgICAgICAgICAgICAgICB9IGVsc2Ugew0KICAgICAgICAgICAgICAgICAgICAg' +
-            'ICAgICAgIGRhdGEuc3BsaWNlKGlkeCwgMSk7DQogICAgICAgICAgICAgICAgICAgICAgICB9DQogICAg' +
-            'ICAgICAgICAgICAgICAgIH0gZWxzZSB7DQogICAgICAgICAgICAgICAgICAgICAgICBpZHgrKzsNCiAg' +
-            'ICAgICAgICAgICAgICAgICAgfQ0KICAgICAgICAgICAgICAgIH0NCiAgICAgICAgICAgICAgICBpZiAo' +
-            'ZGF0YS5sZW5ndGggPT09IDApIHsNCiAgICAgICAgICAgICAgICAgICAgby5kaXNjb25uZWN0KCk7DQog' +
-            'ICAgICAgICAgICAgICAgfQ0KICAgICAgICAgICAgICAgIHRoaXMuc2V0U3RhdGUoJ2luaXQnLCBmYWxz' +
-            'ZSk7DQogICAgICAgICAgICB9KTsNCiAgICAgICAgfSBlbHNlIHsNCiAgICAgICAgICAgIHRoaXMuc2V0' +
-            'U3RhdGUoJ2luaXQnLCBmYWxzZSk7DQogICAgICAgIH0NCiAgICB9DQp9DQppZiAoZy5zdGF0ZXMuaW5p' +
-            'dCkgew0KICAgIGFkZEV2ZW50TGlzdGVuZXIoJ2xvYWQnLCAoKSA9PiB7DQogICAgICAgIGcuaW5pdChb' +
-            'DQogICAgICAgICAgICB7DQogICAgICAgICAgICAgICAgc2VsZWN0b3I6ICcuY3NzLWZuRV9mOGpyLTRn' +
+            'aGlzLm9ic2VydmVzID8/IHt9Ow0KICAgIH0sDQogICAgb2JzZXJ2ZVN0YXR1cyhlbCwgc2VsZWN0b3Is' +
+            'IGRpc21pc3MgPSBmYWxzZSkgew0KICAgICAgICBpZiAoZWwpIHsNCiAgICAgICAgICAgIHRoaXMub2Jz' +
+            'ZXJ2ZShlbCwgbXV0YXRpb24gPT4gew0KICAgICAgICAgICAgICAgIGNvbnN0IHN0YXR1cyA9IGVsLnF1' +
+            'ZXJ5U2VsZWN0b3Ioc2VsZWN0b3IpOw0KICAgICAgICAgICAgICAgIGlmIChzdGF0dXMpIHsNCiAgICAg' +
+            'ICAgICAgICAgICAgICAgY29uc3QgdGl0bGUgPSBzdGF0dXMucXVlcnlTZWxlY3RvcignaGVhZGVyPmRp' +
+            'dj5oMicpOw0KICAgICAgICAgICAgICAgICAgICBjb25zdCBtZXNzYWdlID0gc3RhdHVzLnF1ZXJ5U2Vs' +
+            'ZWN0b3IoJ2hlYWRlcj5kaXY+cCcpOw0KICAgICAgICAgICAgICAgICAgICBpZiAodGl0bGUgJiYgbWVz' +
+            'c2FnZSkgew0KICAgICAgICAgICAgICAgICAgICAgICAgY29uc3Qgc3QgPSB7DQogICAgICAgICAgICAg' +
+            'ICAgICAgICAgICAgICAgdHlwZTogJ2FsZXJ0JywNCiAgICAgICAgICAgICAgICAgICAgICAgICAgICB0' +
+            'aXRsZTogdGl0bGUudGV4dENvbnRlbnQsDQogICAgICAgICAgICAgICAgICAgICAgICAgICAgbWVzc2Fn' +
+            'ZTogbWVzc2FnZS50ZXh0Q29udGVudCwNCiAgICAgICAgICAgICAgICAgICAgICAgIH0NCiAgICAgICAg' +
+            'ICAgICAgICAgICAgICAgIGNvbnN0IGRlc2MgPSBzdGF0dXMucXVlcnlTZWxlY3RvcignZm9vdGVyPmRp' +
+            'dj5wJyk7DQogICAgICAgICAgICAgICAgICAgICAgICBpZiAoZGVzYykgew0KICAgICAgICAgICAgICAg' +
+            'ICAgICAgICAgICAgIHN0LmRlc2NyaXB0aW9uID0gZGVzYy50ZXh0Q29udGVudDsNCiAgICAgICAgICAg' +
+            'ICAgICAgICAgICAgIH0NCiAgICAgICAgICAgICAgICAgICAgICAgIHRoaXMuYWRkTWVzc2FnZShzdCk7' +
+            'DQogICAgICAgICAgICAgICAgICAgICAgICBpZiAoZGlzbWlzcykgew0KICAgICAgICAgICAgICAgICAg' +
+            'ICAgICAgICAgIGNvbnN0IGNsaWNrZXIgPSBzdGF0dXMucXVlcnlTZWxlY3RvcignZm9vdGVyPmJ1dHRv' +
+            'bicpOw0KICAgICAgICAgICAgICAgICAgICAgICAgICAgIGlmIChjbGlja2VyKSB7DQogICAgICAgICAg' +
+            'ICAgICAgICAgICAgICAgICAgICAgIGNsaWNrZXIuY2xpY2soKTsNCiAgICAgICAgICAgICAgICAgICAg' +
+            'ICAgICAgICB9DQogICAgICAgICAgICAgICAgICAgICAgICB9DQogICAgICAgICAgICAgICAgICAgIH0N' +
+            'CiAgICAgICAgICAgICAgICB9DQogICAgICAgICAgICB9KTsNCiAgICAgICAgfQ0KICAgIH0sDQogICAg' +
+            'bG9nTWVzc2FnZShlbCwgc2VsZWN0b3IsIGNsZWFuID0gdHJ1ZSkgew0KICAgICAgICBpZiAoZWwpIHsN' +
+            'CiAgICAgICAgICAgIGNvbnN0IHN0YXR1cyA9IGVsLnF1ZXJ5U2VsZWN0b3Ioc2VsZWN0b3IpOw0KICAg' +
+            'ICAgICAgICAgaWYgKHN0YXR1cykgew0KICAgICAgICAgICAgICAgIHRoaXMuYWRkTWVzc2FnZSh7DQog' +
+            'ICAgICAgICAgICAgICAgICAgIHR5cGU6ICdtZXNzYWdlJywNCiAgICAgICAgICAgICAgICAgICAgbWVz' +
+            'c2FnZTogc3RhdHVzLnRleHRDb250ZW50LA0KICAgICAgICAgICAgICAgIH0pOw0KICAgICAgICAgICAg' +
+            'fQ0KICAgICAgICAgICAgaWYgKGNsZWFuKSB7DQogICAgICAgICAgICAgICAgZWwucmVtb3ZlKCk7DQog' +
+            'ICAgICAgICAgICB9DQogICAgICAgIH0NCiAgICB9LA0KICAgIGFkZE1lc3NhZ2UobWVzc2FnZSkgew0K' +
+            'ICAgICAgICBpZiAobWVzc2FnZSkgew0KICAgICAgICAgICAgaWYgKHRoaXMubWVzc2FnZXMgPT09IHVu' +
+            'ZGVmaW5lZCkgew0KICAgICAgICAgICAgICAgIHRoaXMubWVzc2FnZXMgPSBbXTsNCiAgICAgICAgICAg' +
+            'IH0NCiAgICAgICAgICAgIHRoaXMubWVzc2FnZXMucHVzaChtZXNzYWdlKTsNCiAgICAgICAgfQ0KICAg' +
+            'IH0sDQogICAgZ2V0TWVzc2FnZXMoKSB7DQogICAgICAgIHJldHVybiB0aGlzLm1lc3NhZ2VzID8gdGhp' +
+            'cy5tZXNzYWdlcyA6IFtdOw0KICAgIH0sDQogICAgZ2V0TGFzdE1lc3NhZ2UoKSB7DQogICAgICAgIGNv' +
+            'bnN0IG1lc3NhZ2VzID0gdGhpcy5nZXRNZXNzYWdlcygpOw0KICAgICAgICByZXR1cm4gbWVzc2FnZXMu' +
+            'bGVuZ3RoID8gbWVzc2FnZXNbbWVzc2FnZXMubGVuZ3RoIC0gMV0gOiBudWxsOw0KICAgIH0sDQogICAg' +
+            'Y2xlYXJNZXNzYWdlcygpIHsNCiAgICAgICAgdGhpcy5tZXNzYWdlcyA9IFtdOw0KICAgIH0sDQogICAg' +
+            'aXNFcnJvcigpIHsNCiAgICAgICAgcmV0dXJuIHRoaXMuc3RhdGVzPy5lcnJvcjsNCiAgICB9LA0KICAg' +
+            'IGlzTG9hZGluZyAoKSB7DQogICAgICAgIHJldHVybiB0aGlzLnN0YXRlcz8ubG9hZGluZzsNCiAgICB9' +
+            'LA0KICAgIGluaXQoZGF0YSkgew0KICAgICAgICBjb25zdCB6ID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5' +
+            'SWQoJ1pFVVMnKTsNCiAgICAgICAgaWYgKHogJiYgQXJyYXkuaXNBcnJheShkYXRhKSkgew0KICAgICAg' +
+            'ICAgICAgY29uc3QgbyA9IHRoaXMub2JzZXJ2ZSh6LCBtdXRhdGlvbiA9PiB7DQogICAgICAgICAgICAg' +
+            'ICAgbGV0IGlkeCA9IDA7DQogICAgICAgICAgICAgICAgd2hpbGUgKHRydWUpIHsNCiAgICAgICAgICAg' +
+            'ICAgICAgICAgaWYgKGlkeCA9PT0gZGF0YS5sZW5ndGgpIHsNCiAgICAgICAgICAgICAgICAgICAgICAg' +
+            'IGJyZWFrOw0KICAgICAgICAgICAgICAgICAgICB9DQogICAgICAgICAgICAgICAgICAgIGNvbnN0IGR0' +
+            'ID0gZGF0YVtpZHhdOw0KICAgICAgICAgICAgICAgICAgICBjb25zdCBlbCA9IHoucXVlcnlTZWxlY3Rv' +
+            'cihkdC5zZWxlY3Rvcik7DQogICAgICAgICAgICAgICAgICAgIGlmICh0eXBlb2YgZHQuY2FsbGJhY2sg' +
+            'PT09ICdmdW5jdGlvbicpIHsNCiAgICAgICAgICAgICAgICAgICAgICAgIGNvbnN0IHJldHZhbCA9IGR0' +
+            'LmNhbGxiYWNrKGVsKTsNCiAgICAgICAgICAgICAgICAgICAgICAgIGlmIChyZXR2YWwpIHsNCiAgICAg' +
+            'ICAgICAgICAgICAgICAgICAgICAgICBpZHgrKzsNCiAgICAgICAgICAgICAgICAgICAgICAgIH0gZWxz' +
+            'ZSB7DQogICAgICAgICAgICAgICAgICAgICAgICAgICAgZGF0YS5zcGxpY2UoaWR4LCAxKTsNCiAgICAg' +
+            'ICAgICAgICAgICAgICAgICAgIH0NCiAgICAgICAgICAgICAgICAgICAgfSBlbHNlIHsNCiAgICAgICAg' +
+            'ICAgICAgICAgICAgICAgIGlkeCsrOw0KICAgICAgICAgICAgICAgICAgICB9DQogICAgICAgICAgICAg' +
+            'ICAgfQ0KICAgICAgICAgICAgICAgIGlmIChkYXRhLmxlbmd0aCA9PT0gMCkgew0KICAgICAgICAgICAg' +
+            'ICAgICAgICBvLmRpc2Nvbm5lY3QoKTsNCiAgICAgICAgICAgICAgICB9DQogICAgICAgICAgICAgICAg' +
+            'dGhpcy5zZXRTdGF0ZSgnaW5pdCcsIGZhbHNlKTsNCiAgICAgICAgICAgIH0pOw0KICAgICAgICB9IGVs' +
+            'c2Ugew0KICAgICAgICAgICAgdGhpcy5zZXRTdGF0ZSgnaW5pdCcsIGZhbHNlKTsNCiAgICAgICAgfQ0K' +
+            'ICAgIH0NCn0NCmlmIChnLnN0YXRlcy5pbml0KSB7DQogICAgYWRkRXZlbnRMaXN0ZW5lcignbG9hZCcs' +
+            'ICgpID0+IHsNCiAgICAgICAgZy5pbml0KFsNCiAgICAgICAgICAgIHsNCiAgICAgICAgICAgICAgICBz' +
+            'ZWxlY3RvcjogJy5jc3MtZm5FX2Y4anItNGcnLA0KICAgICAgICAgICAgICAgIGNhbGxiYWNrOiBlbCA9' +
+            'PiB7DQogICAgICAgICAgICAgICAgICAgIGcuc2V0U3RhdGUoJ2Vycm9yJywgZWwpOw0KICAgICAgICAg' +
+            'ICAgICAgICAgICByZXR1cm4gZmFsc2U7DQogICAgICAgICAgICAgICAgfQ0KICAgICAgICAgICAgfSwN' +
+            'CiAgICAgICAgICAgIHsNCiAgICAgICAgICAgICAgICBzZWxlY3RvcjogJy5jc3MtYWYtZWcta3czZzIx' +
             'JywNCiAgICAgICAgICAgICAgICBjYWxsYmFjazogZWwgPT4gew0KICAgICAgICAgICAgICAgICAgICBn' +
-            'LnNldFN0YXRlKCdlcnJvcicsIGVsKTsNCiAgICAgICAgICAgICAgICAgICAgcmV0dXJuIGZhbHNlOw0K' +
-            'ICAgICAgICAgICAgICAgIH0NCiAgICAgICAgICAgIH0sDQogICAgICAgICAgICB7DQogICAgICAgICAg' +
-            'ICAgICAgc2VsZWN0b3I6ICcuY3NzLWFmLWVnLWt3M2cyMScsDQogICAgICAgICAgICAgICAgY2FsbGJh' +
-            'Y2s6IGVsID0+IHsNCiAgICAgICAgICAgICAgICAgICAgZy5zZXRTdGF0ZSgnbG9hZGluZycsIGVsKTsN' +
-            'CiAgICAgICAgICAgICAgICAgICAgcmV0dXJuIGZhbHNlOw0KICAgICAgICAgICAgICAgIH0NCiAgICAg' +
-            'ICAgICAgIH0sDQogICAgICAgICAgICB7DQogICAgICAgICAgICAgICAgc2VsZWN0b3I6ICdbZGF0YS1y' +
-            'aHQtdG9hc3Rlcl0nLA0KICAgICAgICAgICAgICAgIGNhbGxiYWNrOiBlbCA9PiB7DQogICAgICAgICAg' +
-            'ICAgICAgICAgIGcubG9nTWVzc2FnZShlbCk7DQogICAgICAgICAgICAgICAgICAgIHJldHVybiB0cnVl' +
-            'Ow0KICAgICAgICAgICAgICAgIH0NCiAgICAgICAgICAgIH0sDQogICAgICAgICAgICB7DQogICAgICAg' +
-            'ICAgICAgICAgc2VsZWN0b3I6ICdbZGF0YS1zaWxlby12aWV3cG9ydF0nLA0KICAgICAgICAgICAgICAg' +
-            'IGNhbGxiYWNrOiBlbCA9PiB7DQogICAgICAgICAgICAgICAgICAgIGcuYWRkTWVzc2FnZShlbCwgJy50' +
-            'b2FzdC1zaWxlby1wZXNhbicsIGZhbHNlKTsNCiAgICAgICAgICAgICAgICAgICAgcmV0dXJuIHRydWU7' +
-            'DQogICAgICAgICAgICAgICAgfQ0KICAgICAgICAgICAgfQ0KICAgICAgICBdKTsNCiAgICB9KTsNCn0N' +
-            'Cg=='
+            'LnNldFN0YXRlKCdsb2FkaW5nJywgZWwpOw0KICAgICAgICAgICAgICAgICAgICByZXR1cm4gZmFsc2U7' +
+            'DQogICAgICAgICAgICAgICAgfQ0KICAgICAgICAgICAgfSwNCiAgICAgICAgICAgIHsNCiAgICAgICAg' +
+            'ICAgICAgICBzZWxlY3RvcjogJ1tkYXRhLXJodC10b2FzdGVyXScsDQogICAgICAgICAgICAgICAgY2Fs' +
+            'bGJhY2s6IGVsID0+IHsNCiAgICAgICAgICAgICAgICAgICAgZy5vYnNlcnZlU3RhdHVzKGVsLCAnZGl2' +
+            'W3JvbGU9ImFsZXJ0Il0nKTsNCiAgICAgICAgICAgICAgICAgICAgcmV0dXJuIGVsID8gZmFsc2UgOiB0' +
+            'cnVlOw0KICAgICAgICAgICAgICAgIH0NCiAgICAgICAgICAgIH0sDQogICAgICAgICAgICB7DQogICAg' +
+            'ICAgICAgICAgICAgc2VsZWN0b3I6ICdbZGF0YS1zaWxlby12aWV3cG9ydF0nLA0KICAgICAgICAgICAg' +
+            'ICAgIGNhbGxiYWNrOiBlbCA9PiB7DQogICAgICAgICAgICAgICAgICAgIGcubG9nTWVzc2FnZShlbCwg' +
+            'Jy50b2FzdC1zaWxlby1wZXNhbicpOw0KICAgICAgICAgICAgICAgICAgICByZXR1cm4gdHJ1ZTsNCiAg' +
+            'ICAgICAgICAgICAgICB9DQogICAgICAgICAgICB9DQogICAgICAgIF0pOw0KICAgIH0pOw0KfQ0K'
         );
     }
 
