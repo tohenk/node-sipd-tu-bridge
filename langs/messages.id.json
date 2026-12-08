@@ -146,6 +146,7 @@
   ["Select choice %value% is unavailable", "Pilihan select %value% tidak tersedia"],
   ["Select %select% has no option", "Select %select% tidak memiliki pilihan"],
   ["Budgeting %value% is not available", "Anggaran %value% tidak tersedia"],
+  ["Still waiting SIPD Penatausahaan to be ready after %duration%...", "Masih menunggu SIPD Penatausahaan untuk siap setelah %duration%..."],
   ["Browser session has been closed while opening SIPD Penatausahaan", "Sesi browser telah ditutup saat membuka SIPD Penatausahaan"],
   ["Too many retry while opening SIPD Penatausahaan", "Terlalu banyak percoaban pada saat membuka SIPD Penatausahaan"],
   ["Expecting %target% to be %state%, but got login form instead", "Menunggu %target% untuk %state%, tetapi form login yang didapat"],

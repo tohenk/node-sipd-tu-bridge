@@ -66,6 +66,7 @@ class SipdComponentPage extends SipdComponent {
         const selector = this.options.selector ?? '//h1[contains(@class,"card-title") and text()="%TITLE%"]/../../..';
         return this.works([
             [w => Promise.reject(SipdOperationError.create('Page %title% title is not specified', {title: this._title})), w => !this.options.title],
+            [w => this.parent.waitPage()],
             [w => this.parent.findElement(By.xpath(selector.replace(/%TITLE%/, this.options.title)))],
             [w => Promise.resolve(this.options.wrapper = w.res)],
             [w => Promise.resolve(this._filter.enabled = this.options.filter ? true : false)],
