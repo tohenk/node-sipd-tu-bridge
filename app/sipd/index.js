@@ -768,7 +768,7 @@ class Sipd extends WebRobot {
      * @param {string|string[]} button
      * @returns {Promise<boolean>}
      */
-    doDismissModal(button = ['Mengerti', 'Lewati']) {
+    doDismissModal(button = ['Mengerti', 'Lewati', 'Nanti saja']) {
         const dismiss = (Array.isArray(button) ? button : [button])
             .map(a => `text()="${a}"`)
             .join(' or ');
