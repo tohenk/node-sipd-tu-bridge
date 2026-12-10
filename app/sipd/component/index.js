@@ -134,11 +134,13 @@ class SipdComponent {
     /**
      * Setup component and its sub components if necessary.
      *
+     * @param {number} delayed
      * @returns {Promise<any>}
      */
-    setup() {
+    setup(delayed = 0) {
         const works = [
-            [c => this.doSetup()]
+            [c => this.parent.sleep(delayed), c => delayed > 0],
+            [c => this.doSetup()],
         ];
         for (const comp of this.components) {
             works.push([c => comp.setup(), c => comp.enabled]);
@@ -273,6 +275,7 @@ class SipdComponent {
     /**
      * Query component part.
      *
+     * @param {object} part
      * @returns {Promise<?WebElement|WebElement[]>}
      */
     queryPart(part) {

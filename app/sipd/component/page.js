@@ -92,11 +92,11 @@ class SipdComponentPage extends SipdComponent {
     setupHandler() {
         // restart setup on filtering
         if (this._filter.onfilter === undefined) {
-            this._filter.onfilter = () => this.setup();
+            this._filter.onfilter = () => this.setup(this.parent.animdelay);
         }
         // restart setup on page change
         if (this._pager.onpage === undefined) {
-            this._pager.onpage = () => this.setup();
+            this._pager.onpage = () => this.setup(this.parent.animdelay);
         }
     }
 
