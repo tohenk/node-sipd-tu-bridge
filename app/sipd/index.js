@@ -971,7 +971,7 @@ class Sipd extends WebRobot {
      */
     waitContent() {
         return this.works([
-            [w => this.waitForPresence(By.xpath('//div/span[text()="Pusat Pengaduan"]/..'), {timeout: 0})],
+            [w => this.waitForPresence(By.xpath('//div/button[@title="Bantuan"]/..'), {timeout: 0})],
             [w => this.driver.executeScript(`arguments[0].classList.add('d-none')`, w.getRes(0))],
             [w => this.sleep(this.animdelay)],
         ]);
