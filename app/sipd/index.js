@@ -911,38 +911,10 @@ class Sipd extends WebRobot {
     /**
      * Wait for SIPD Penatausahaan page for initial page load to complete.
      *
-     * @param {number} reload Second to wait before refreshing page
      * @returns {Promise<any>}
      */
-    waitPage(reload = 30) {
-        let refresh = false;
-        return this.works([
-            [w => new Promise((resolve, reject) => {
-                const timer = new SipdTimer({delta: 10});
-                const f = () => {
-                    this.driver.executeScript('return SipdBridge?.isReady()')
-                        .then(ready => {
-                            if (ready) {
-                                resolve();
-                            } else {
-                                timer.check(t => SipdLogger.activity(dtag)(_('Still waiting SIPD Penatausahaan to be ready after %duration%...',
-                                    {duration: t.elapsedTime})));
-                                if (reload > 0 && timer.deltaTime >= reload) {
-                                    refresh = true;
-                                    resolve();
-                                } else {
-                                    setTimeout(() => f(), this.opdelay);
-                                }
-                            }
-                        })
-                        .catch(err => reject(err));
-                }
-                f();
-            })],
-            [w => this.driver.navigate().refresh(), w => refresh],
-            [w => this.waitForPresence(By.id('cw-wwwig-gw'), {presence: false, timeout: 0})],
-            [w => this.dismissUpdate(), w => refresh],
-        ]);
+    waitPage() {
+        return this.waitForPresence(By.id('cw-wwwig-gw'), {presence: false, timeout: 0});
     }
 
     /**
