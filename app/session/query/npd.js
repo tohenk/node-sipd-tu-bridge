@@ -22,15 +22,15 @@
  * SOFTWARE.
  */
 
-const { SipdQueryBase, SipdVoter } = require('.');
-const SipdUtil = require('../../sipd/util');
+const { QueryBase, Voter } = require('.');
+const Util = require('../../core/util');
 
 /**
  * Handles NPD selection.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdVoterNpd extends SipdVoter {
+class VoterNpd extends Voter {
 
     doSetup() {
         this.id = 'NPD-VOTER';
@@ -62,7 +62,7 @@ class SipdVoterNpd extends SipdVoter {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueryNpd extends SipdVoterNpd {
+class QueryNpd extends VoterNpd {
 
     doPostSetup() {
         this.id = 'NPD';
@@ -70,7 +70,7 @@ class SipdQueryNpd extends SipdVoterNpd {
     }
 
     doPreInitialize() {
-        this.mode = SipdQueryBase.MATCH;
+        this.mode = QueryBase.MATCH;
         this.dialog = false;
         if (!this.data[this.id]) {
             this.placeholder = 'untuk';
@@ -85,10 +85,10 @@ class SipdQueryNpd extends SipdVoterNpd {
                 ['no', no]
             ];
         } else {
-            const tgl = SipdUtil.getDate(this.data.getMappedData('npd.npd:TGL'));
+            const tgl = Util.getDate(this.data.getMappedData('npd.npd:TGL'));
             const nominal = this.data.getMappedData('npd.npd:NOMINAL');
-            const untuk = SipdUtil.getSafeStr(this.data.getMappedData('npd.npd:UNTUK'));
-            this.filter = [() => SipdUtil.escapeTerm(untuk, true)];
+            const untuk = Util.getSafeStr(this.data.getMappedData('npd.npd:UNTUK'));
+            this.filter = [() => Util.escapeTerm(untuk, true)];
             this.diffs = [
                 ['tgl', tgl],
                 ['untuk', untuk],
@@ -104,4 +104,4 @@ class SipdQueryNpd extends SipdVoterNpd {
     }
 }
 
-module.exports = { SipdVoterNpd, SipdQueryNpd };
+module.exports = { VoterNpd, QueryNpd };

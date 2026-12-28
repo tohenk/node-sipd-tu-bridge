@@ -22,9 +22,9 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const Sipd = require('../../sipd');
-const SipdFn = require('../../sipd/fn');
+const work = require('@ntlab/work');
+const Core = require('../../core');
+const Fn = require('../../core/fn');
 const { By, WebElement } = require('selenium-webdriver');
 
 /**
@@ -32,22 +32,22 @@ const { By, WebElement } = require('selenium-webdriver');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdReader {
+class Reader {
 
     /**
-     * @type {Sipd}
+     * @type {Core}
      */
     parent = null
 
     /**
-     * @type {SipdReaderBase[]}
+     * @type {ReaderBase[]}
      */
     readers = []
 
     /**
      * Constructor.
      *
-     * @param {Sipd} parent The parent
+     * @param {Core} parent The parent
      */
     constructor(parent) {
         this.parent = parent;
@@ -70,9 +70,9 @@ class SipdReader {
      */
     addReader(reader, key, options) {
         const readerClass = {
-            value: SipdReaderValue,
-            keyvalue: SipdReaderKeyValue,
-            table: SipdReaderTable,
+            value: ReaderValue,
+            keyvalue: ReaderKeyValue,
+            table: ReaderTable,
         }[reader];
         if (readerClass) {
             this.readers.push(new readerClass(this.parent, {key, ...options}));
@@ -94,7 +94,7 @@ class SipdReader {
             [w => new Promise((resolve, reject) => {
                 const values = {};
                 const readers = [...this.readers];
-                const q = new Queue(readers, reader => {
+                const q = new work.Queue(readers, reader => {
                     const elements = [];
                     const works = [];
                     reader.reset();
@@ -138,13 +138,13 @@ class SipdReader {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdReaderBase {
+class ReaderBase {
 
     constructor(parent, options) {
         this.parent = parent;
         this.options = options;
         this.key = options.key;
-        this.readAs = options.readAs || SipdReaderBase.AS_VALUE;
+        this.readAs = options.readAs || ReaderBase.AS_VALUE;
         this.initialize();
     }
 
@@ -172,7 +172,7 @@ class SipdReaderBase {
             if (items.length) {
                 const result = [];
                 const queues = this.pickItems(items);
-                const q = new Queue(queues, item => {
+                const q = new work.Queue(queues, item => {
                     this.parent.works([
                         [y => this.canReadValue(item, elements)],
                         [y => this.readValue(item, elements), y => y.getRes(0)],
@@ -236,11 +236,11 @@ class SipdReaderBase {
                         let value = ov[opt.label];
                         if (value !== undefined && value !== null) {
                             let normalizer = opt.normalizer;
-                            if (typeof normalizer === 'string' && typeof SipdFn.normalizers[normalizer] === 'function') {
-                                normalizer = SipdFn.normalizers[normalizer];
+                            if (typeof normalizer === 'string' && typeof Fn.normalizers[normalizer] === 'function') {
+                                normalizer = Fn.normalizers[normalizer];
                             }
-                            if (typeof normalizer !== 'function' && typeof SipdFn.normalizers.default === 'function') {
-                                normalizer = SipdFn.normalizers.default;
+                            if (typeof normalizer !== 'function' && typeof Fn.normalizers.default === 'function') {
+                                normalizer = Fn.normalizers.default;
                             }
                             if (typeof normalizer === 'function') {
                                 value = normalizer(value);
@@ -269,10 +269,10 @@ class SipdReaderBase {
     pickItems(items) {
         if (Array.isArray(items)) {
             switch (this.readAs) {
-                case SipdReaderBase.AS_VALUE:
+                case ReaderBase.AS_VALUE:
                     return [items[0]];
-                case SipdReaderBase.AS_VALUES:
-                case SipdReaderBase.AS_COLLECTION:
+                case ReaderBase.AS_VALUES:
+                case ReaderBase.AS_COLLECTION:
                     return [...items];
             }
         }
@@ -287,10 +287,10 @@ class SipdReaderBase {
     pickResult(result) {
         if (Array.isArray(result)) {
             switch (this.readAs) {
-                case SipdReaderBase.AS_VALUE:
-                case SipdReaderBase.AS_VALUES:
+                case ReaderBase.AS_VALUE:
+                case ReaderBase.AS_VALUES:
                     return result.shift();
-                case SipdReaderBase.AS_COLLECTION:
+                case ReaderBase.AS_COLLECTION:
                     return result;
             }
         }
@@ -306,7 +306,7 @@ class SipdReaderBase {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdReaderValue extends SipdReaderBase {
+class ReaderValue extends ReaderBase {
 
     initialize() {
         this.selector = [
@@ -344,7 +344,7 @@ class SipdReaderValue extends SipdReaderBase {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdReaderKeyValue extends SipdReaderBase {
+class ReaderKeyValue extends ReaderBase {
 
     initialize() {
         this.selector = [
@@ -384,7 +384,7 @@ class SipdReaderKeyValue extends SipdReaderBase {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdReaderTable extends SipdReaderBase {
+class ReaderTable extends ReaderBase {
 
     initialize() {
         this.pageIndex = this.options.pageIndex || 1;
@@ -439,7 +439,7 @@ class SipdReaderTable extends SipdReaderBase {
             [z => this.parent.findElements({el, data: By.xpath(`.//${selector}`)})],
             [z => new Promise((resolve, reject) => {
                 const values = [];
-                const q = new Queue(z.getRes(0), col => {
+                const q = new work.Queue(z.getRes(0), col => {
                     col.getAttribute('innerText')
                         .then(str => {
                             values.push(str);
@@ -453,4 +453,4 @@ class SipdReaderTable extends SipdReaderBase {
     }
 }
 
-module.exports = { SipdReader, SipdReaderBase, SipdReaderValue, SipdReaderKeyValue, SipdReaderTable };
+module.exports = { Reader, ReaderBase, ReaderValue, ReaderKeyValue, ReaderTable };

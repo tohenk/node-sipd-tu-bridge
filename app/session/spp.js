@@ -22,13 +22,13 @@
  * SOFTWARE.
  */
 
-const SipdQueue = require('../queue');
-const SipdRekananSession = require('./rekanan');
-const SipdSppActivitySelector = require('./activity/spp');
-const SipdUtil = require('../sipd/util');
-const { SipdQuerySpp } = require('./query/spp');
-const { SipdQuerySpm } = require('./query/spm');
-const { SipdQuerySp2d } = require('./query/sp2d');
+const Queue = require('../queue');
+const RekananSession = require('./rekanan');
+const SppActivitySelector = require('./activity/spp');
+const Util = require('../core/util');
+const { QuerySpp } = require('./query/spp');
+const { QuerySpm } = require('./query/spm');
+const { QuerySp2d } = require('./query/sp2d');
 const { By } = require('selenium-webdriver');
 
 /**
@@ -36,7 +36,7 @@ const { By } = require('selenium-webdriver');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdSppSession extends SipdRekananSession {
+class SppSession extends RekananSession {
 
     VERIFIED = 1
     UNVERIFIED = 2
@@ -44,14 +44,14 @@ class SipdSppSession extends SipdRekananSession {
 
     doInitialize() {
         this.createAfektasi('spp');
-        this.kegSelector = SipdSppActivitySelector;
-        this.subkegSelector = SipdSppActivitySelector;
+        this.kegSelector = SppActivitySelector;
+        this.subkegSelector = SppActivitySelector;
     }
 
     /**
      * Query for SPP.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} options Options
      * @returns {Promise<any>}
      */
@@ -60,9 +60,9 @@ class SipdSppSession extends SipdRekananSession {
         const fVerified = options.flags === undefined ? true : (options.flags & this.VERIFIED) === this.VERIFIED;
         const fUnverified = options.flags === undefined ? true : (options.flags & this.UNVERIFIED) === this.UNVERIFIED;
         return this.works([
-            [w => this.doQuery(new SipdQuerySpp(this.sipd, queue, {...options, jenis: 'Sudah Diverifikasi'})),
+            [w => this.doQuery(new QuerySpp(this.core, queue, {...options, jenis: 'Sudah Diverifikasi'})),
                 w => fVerified],
-            [w => this.doQuery(new SipdQuerySpp(this.sipd, queue, {...options, jenis: 'Belum Diverifikasi'}), {match: options.exist}),
+            [w => this.doQuery(new QuerySpp(this.core, queue, {...options, jenis: 'Belum Diverifikasi'}), {match: options.exist}),
                 w => fUnverified && !w.getRes(0)],
         ]);
     }
@@ -70,7 +70,7 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Check for SPP.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} options Options
      * @returns {Promise<any>}
      */
@@ -81,20 +81,20 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Create SPP.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     createSpp(queue) {
         const allowChange = this.isEditable(queue);
         return this.works([
             [w => this.checkSpp(queue)],
-            [w => this.sipd.gotoPageTop(), w => !w.getRes(0) && allowChange],
-            [w => this.sipd.waitAndClick(By.xpath('//button/span/p[text()="Tambah SPP LS"]/../..')), w => !w.getRes(0) && allowChange],
-            [w => this.sipd.waitAndClick(By.xpath('//a/span/p[text()="Barang dan Jasa"]/../..')), w => !w.getRes(0) && allowChange],
+            [w => this.core.gotoPageTop(), w => !w.getRes(0) && allowChange],
+            [w => this.core.waitAndClick(By.xpath('//button/span/p[text()="Tambah SPP LS"]/../..')), w => !w.getRes(0) && allowChange],
+            [w => this.core.waitAndClick(By.xpath('//a/span/p[text()="Barang dan Jasa"]/../..')), w => !w.getRes(0) && allowChange],
             [w => this.fillForm(queue, 'spp',
                 By.xpath('//h1[text()="Surat Permintaan Pembayaran Langsung (SPP-LS)"]/../../../../..'),
                 By.xpath('//button/span/span[text()="Konfirmasi"]/../..')), w => allowChange && !w.getRes(0) && allowChange],
-            [w => this.sipd.confirmSubmission(By.xpath('//button[text()="Tambah Sekarang"]'), {spinner: true}), w => !w.getRes(0) && allowChange],
+            [w => this.core.confirmSubmission(By.xpath('//button[text()="Tambah Sekarang"]'), {spinner: true}), w => !w.getRes(0) && allowChange],
             [w => this.querySpp(queue, {flags: this.UNVERIFIED, exist: true}), w => !w.getRes(0) && allowChange],
         ]);
     }
@@ -102,7 +102,7 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Do SPP verification.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {string} status Status
      * @returns {Promise<any>}
      */
@@ -114,7 +114,7 @@ class SipdSppSession extends SipdRekananSession {
             [w => this.fillForm(queue, 'verifikasi-spp',
                 By.xpath('//header[contains(text(),"Konfirmasi")]/../div[contains(@class,"chakra-modal__body")]'),
                 By.xpath('//button[text()="Setujui Sekarang"]')), w => w.getRes(1)],
-            [w => this.sipd.waitSpinner(w.getRes(2)), w => w.getRes(1)],
+            [w => this.core.waitSpinner(w.getRes(2)), w => w.getRes(1)],
             [w => this.dismissModal('Verifikasi SPP Berhasil'), w => w.getRes(1)],
             [w => this.querySpp(queue, {flags: this.VERIFIED, exist: true}), w => w.getRes(1)],
         ]);
@@ -123,7 +123,7 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Query for SPM.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} options Options
      * @returns {Promise<any>}
      */
@@ -132,9 +132,9 @@ class SipdSppSession extends SipdRekananSession {
         const fVerified = options.flags === undefined ? true : (options.flags & this.VERIFIED) === this.VERIFIED;
         const fUnverified = options.flags === undefined ? true : (options.flags & this.UNVERIFIED) === this.UNVERIFIED;
         return this.works([
-            [w => this.doQuery(new SipdQuerySpm(this.sipd, queue, {...options, jenis: ['LS', 'Sudah Diverifikasi']})),
+            [w => this.doQuery(new QuerySpm(this.core, queue, {...options, jenis: ['LS', 'Sudah Diverifikasi']})),
                 w => fVerified],
-            [w => this.doQuery(new SipdQuerySpm(this.sipd, queue, {...options, jenis: ['LS', 'Belum Diverifikasi']}), {match: options.exist}),
+            [w => this.doQuery(new QuerySpm(this.core, queue, {...options, jenis: ['LS', 'Belum Diverifikasi']}), {match: options.exist}),
                 w => fUnverified && !w.getRes(0)],
         ]);
     }
@@ -142,7 +142,7 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Check for SPM.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} options Options
      * @returns {Promise<any>}
      */
@@ -153,7 +153,7 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Do SPM verification.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {string} status Status
      * @returns {Promise<any>}
      */
@@ -162,8 +162,8 @@ class SipdSppSession extends SipdRekananSession {
         return this.works([
             [w => this.checkSpm(queue, {flags: this.UNVERIFIED})],
             [w => this.executeAction(queue, 'Persetujuan', status), w => w.getRes(0) && allowChange],
-            [w => this.sipd.waitAndClick(By.xpath('//header[contains(text(),"Persetujuan SPM")]/../footer/button[text()="Setujui Sekarang"]')), w => w.getRes(1)],
-            [w => this.sipd.waitSpinner(w.getRes(2)), w => w.getRes(1)],
+            [w => this.core.waitAndClick(By.xpath('//header[contains(text(),"Persetujuan SPM")]/../footer/button[text()="Setujui Sekarang"]')), w => w.getRes(1)],
+            [w => this.core.waitSpinner(w.getRes(2)), w => w.getRes(1)],
             [w => this.querySpm(queue, {flags: this.VERIFIED, exist: true}), w => w.getRes(1)],
         ]);
     }
@@ -171,7 +171,7 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Query for SP2D.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} options Options
      * @returns {Promise<any>}
      */
@@ -179,12 +179,12 @@ class SipdSppSession extends SipdRekananSession {
         options = {minDate: true, ...(options || {})};
         const fTransfered = options.flags === undefined ? true : (options.flags & this.TRANSFERED) === this.TRANSFERED;
         return this.works([
-            [w => this.doQuery(new SipdQuerySp2d(this.sipd, queue, {...options, jenis: 'Sudah Ditransfer'}), {match: options.exist}),
+            [w => this.doQuery(new QuerySp2d(this.core, queue, {...options, jenis: 'Sudah Ditransfer'}), {match: options.exist}),
                 w => fTransfered],
             [w => new Promise((resolve, reject) => {
                 const res = w.getRes(0);
                 if (queue.values && queue.values.tglCair) {
-                    queue.CAIR = SipdUtil.getDate(queue.values.tglCair);
+                    queue.CAIR = Util.getDate(queue.values.tglCair);
                 }
                 resolve(res);
             }), w => w.getRes(0)],
@@ -194,7 +194,7 @@ class SipdSppSession extends SipdRekananSession {
     /**
      * Check for SP2D.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} options Options
      * @returns {Promise<any>}
      */
@@ -203,4 +203,4 @@ class SipdSppSession extends SipdRekananSession {
     }
 }
 
-module.exports = SipdSppSession;
+module.exports = SppSession;

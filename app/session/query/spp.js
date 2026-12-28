@@ -22,18 +22,18 @@
  * SOFTWARE.
  */
 
-const { SipdQueryBase } = require('.');
-const SipdUtil = require('../../sipd/util');
+const { QueryBase } = require('.');
+const Util = require('../../core/util');
 
 /**
  * Handles SPP data paging.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQuerySpp extends SipdQueryBase {
+class QuerySpp extends QueryBase {
 
     doSetup() {
-        this.id = SipdQuerySpp.SPP;
+        this.id = QuerySpp.SPP;
         this.title = 'Surat Permintaan Pembayaran';
         this.pageTitle = 'Surat Permintaan Pembayaran (SPP) | LS';
         this.navigates = ['Pengeluaran', 'SPP', 'LS'];
@@ -44,7 +44,7 @@ class SipdQuerySpp extends SipdQueryBase {
         this.diffs = [];
         this.group = this.options.jenis;
         const query = this.data.getMappedData('info.check');
-        let no, tgl, nominal, untuk, type = SipdUtil.pickNrLs(query);
+        let no, tgl, nominal, untuk, type = Util.pickNrLs(query);
         if (type === this.id) {
             no = query;
         }
@@ -53,22 +53,22 @@ class SipdQuerySpp extends SipdQueryBase {
             this.filter.push(no);
             this.diffs.push(['no', no]);
         } else {
-            if (this.id !== SipdQuerySpp.SPP) {
+            if (this.id !== QuerySpp.SPP) {
                 tgl = this.data.SPP_TGL;
                 nominal = this.data.SPP_NOM;
                 untuk = this.data.SPP_UNTUK;
             } else {
-                tgl = SipdUtil.getDate(this.data.getMappedData('spp.spp:TGL'));
+                tgl = Util.getDate(this.data.getMappedData('spp.spp:TGL'));
                 nominal = this.data.getMappedData('spp.spp:NOMINAL');
                 untuk = this.data.getMappedData('spp.spp:UNTUK');
             }
             this.placeholder = 'untuk';
             this.filter.push(untuk);
             if (!this.options.skipDate) {
-                this.diffs.push(['tgl', tgl, , this.options.minDate ? SipdUtil.GEQ : SipdUtil.EQ]);
+                this.diffs.push(['tgl', tgl, , this.options.minDate ? Util.GEQ : Util.EQ]);
             }
             this.diffs.push(
-                ['untuk', SipdUtil.getSafeStr(untuk)],
+                ['untuk', Util.getSafeStr(untuk)],
                 ['nom', nominal],
             );
         }
@@ -96,4 +96,4 @@ class SipdQuerySpp extends SipdQueryBase {
     static get SP2D() { return 'SP2D' }
 }
 
-module.exports = { SipdQuerySpp };
+module.exports = { QuerySpp };

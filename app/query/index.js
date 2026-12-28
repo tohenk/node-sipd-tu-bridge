@@ -22,8 +22,8 @@
  * SOFTWARE.
  */
 
-const Sipd = require('.');
-const SipdFn = require('./fn');
+const Core = require('../core');
+const Fn = require('../core/fn');
 const { By } = require('selenium-webdriver');
 
 /**
@@ -31,10 +31,10 @@ const { By } = require('selenium-webdriver');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQuery {
+class Query {
 
     /**
-     * @type {Sipd}
+     * @type {Core}
      */
     parent = null
 
@@ -56,7 +56,7 @@ class SipdQuery {
     /**
      * Constructor.
      *
-     * @param {Sipd} parent The parent
+     * @param {Core} parent The parent
      * @param {object} data The data
      * @param {object} options The options
      */
@@ -84,21 +84,21 @@ class SipdQuery {
     }
 
     /**
-     * @returns {SipdQueryColumn[]}
+     * @returns {QueryColumn[]}
      */
     get columns() {
         if (this._columns === undefined) {
             this._columns = [];
             const tselectors = {
-                [SipdQueryColumn.COL_ACTION]: 'div/button',
-                [SipdQueryColumn.COL_ACTION_URL]: 'div/a',
-                [SipdQueryColumn.COL_STATUS]: '*/*/*/p',
-                [SipdQueryColumn.COL_PROGRESS]: '*/ol/li/*/*[@class="stepProgressBar__step__button__indicator"]',
-                [SipdQueryColumn.COL_ICON]: '*/*/*[2]/*[1]',
-                [SipdQueryColumn.COL_ICON2]: '*/*/*[2]/*[2]',
-                [SipdQueryColumn.COL_SINGLE]: '*/*/span',
-                [SipdQueryColumn.COL_TIPPY]: 'div[@class="custom-tippy"]/div/div/div/div[2]/span[1]',
-                [SipdQueryColumn.COL_TWOLINE]: 'span[2]',
+                [QueryColumn.COL_ACTION]: 'div/button',
+                [QueryColumn.COL_ACTION_URL]: 'div/a',
+                [QueryColumn.COL_STATUS]: '*/*/*/p',
+                [QueryColumn.COL_PROGRESS]: '*/ol/li/*/*[@class="stepProgressBar__step__button__indicator"]',
+                [QueryColumn.COL_ICON]: '*/*/*[2]/*[1]',
+                [QueryColumn.COL_ICON2]: '*/*/*[2]/*[2]',
+                [QueryColumn.COL_SINGLE]: '*/*/span',
+                [QueryColumn.COL_TIPPY]: 'div[@class="custom-tippy"]/div/div/div/div[2]/span[1]',
+                [QueryColumn.COL_TWOLINE]: 'span[2]',
             }
             const defaultColumns = this.defaultColumns || {};
             // index, withIcon, withTippy
@@ -106,13 +106,13 @@ class SipdQuery {
             for (const [k, v] of Object.entries(columns)) {
                 const name = isNaN(k) ? k : (v.name !== undefined ? v.name : null);
                 const idx = Array.isArray(v) ? v[0] : (v.col !== undefined ? v.col : (typeof v === 'number' ? v : null));
-                const colType = Array.isArray(v) ? v[1] : (v.type !== undefined ? SipdQueryColumn.getType(v.type) : SipdQueryColumn.COL_ICON);
+                const colType = Array.isArray(v) ? v[1] : (v.type !== undefined ? QueryColumn.getType(v.type) : QueryColumn.COL_ICON);
                 const withTippy = Array.isArray(v) ? v[2] : (v.tippy !== undefined ? v.tippy : false);
                 const selector = typeof v === 'object' && v.selector ? v.selector : tselectors[colType];
                 const label = typeof v === 'object' && v.label ? v.label : null;
                 const placeholder = typeof v === 'object' && v.placeholder ? v.placeholder : null;
                 if (name) {
-                    const column = new SipdQueryColumn(name, label ?? name, idx, colType, selector, withTippy, placeholder);
+                    const column = new QueryColumn(name, label ?? name, idx, colType, selector, withTippy, placeholder);
                     if (typeof this.getNormalizer === 'function') {
                         column.setNormalizer(this.getNormalizer(column));
                     }
@@ -132,7 +132,7 @@ class SipdQuery {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueryColumn {
+class QueryColumn {
 
     /**
      * Constructor.
@@ -159,17 +159,17 @@ class SipdQueryColumn {
      * Set value normalizer function.
      *
      * @param {Function|string} fn Normalizer function
-     * @returns {SipdQueryColumn}
+     * @returns {QueryColumn}
      */
     setNormalizer(fn) {
         if (typeof fn === 'function') {
             this.normalizer = fn;
         }
-        if (typeof fn === 'string' && typeof SipdFn.normalizers[fn] === 'function') {
-            this.normalizer = SipdFn.normalizers[fn];
+        if (typeof fn === 'string' && typeof Fn.normalizers[fn] === 'function') {
+            this.normalizer = Fn.normalizers[fn];
         }
-        if (this.normalizer === undefined && SipdFn.normalizers.default) {
-            this.normalizer = SipdFn.normalizers.default;
+        if (this.normalizer === undefined && Fn.normalizers.default) {
+            this.normalizer = Fn.normalizers.default;
         }
         return this;
     }
@@ -178,17 +178,17 @@ class SipdQueryColumn {
      * Set value normalizer function.
      *
      * @param {Function|string} fn Normalizer function
-     * @returns {SipdQueryColumn}
+     * @returns {QueryColumn}
      */
     setStringable(fn) {
         if (typeof fn === 'function') {
             this.toStr = fn;
         }
-        if (typeof fn === 'string' && typeof SipdFn.stringables[fn] === 'function') {
-            this.toStr = SipdFn.stringables[fn];
+        if (typeof fn === 'string' && typeof Fn.stringables[fn] === 'function') {
+            this.toStr = Fn.stringables[fn];
         }
-        if (this.toStr === undefined && SipdFn.stringables.default) {
-            this.toStr = SipdFn.stringables.default;
+        if (this.toStr === undefined && Fn.stringables.default) {
+            this.toStr = Fn.stringables.default;
         }
         return this;
     }
@@ -252,15 +252,15 @@ class SipdQueryColumn {
     static getType(type) {
         if (typeof type === 'string') {
             const types = {
-                'action': SipdQueryColumn.COL_ACTION,
-                'url': SipdQueryColumn.COL_ACTION_URL,
-                'status': SipdQueryColumn.COL_STATUS,
-                'progress': SipdQueryColumn.COL_PROGRESS,
-                'icon': SipdQueryColumn.COL_ICON,
-                'icon2': SipdQueryColumn.COL_ICON2,
-                'single': SipdQueryColumn.COL_SINGLE,
-                'tippy': SipdQueryColumn.COL_TIPPY,
-                'twoline': SipdQueryColumn.COL_TWOLINE,
+                'action': QueryColumn.COL_ACTION,
+                'url': QueryColumn.COL_ACTION_URL,
+                'status': QueryColumn.COL_STATUS,
+                'progress': QueryColumn.COL_PROGRESS,
+                'icon': QueryColumn.COL_ICON,
+                'icon2': QueryColumn.COL_ICON2,
+                'single': QueryColumn.COL_SINGLE,
+                'tippy': QueryColumn.COL_TIPPY,
+                'twoline': QueryColumn.COL_TWOLINE,
             }
             if (types[type.toLowerCase()] !== undefined) {
                 type = types[type.toLowerCase()];
@@ -281,6 +281,6 @@ class SipdQueryColumn {
 }
 
 module.exports = {
-    SipdQuery,
-    SipdQueryColumn,
+    Query,
+    QueryColumn,
 }

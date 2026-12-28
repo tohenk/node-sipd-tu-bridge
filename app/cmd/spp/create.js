@@ -22,15 +22,15 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('..');
-const SipdQueue = require('../../queue');
+const Cmd = require('..');
+const Queue = require('../../queue');
 
 /**
  * Handle SPP create.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdSppCreate extends SipdCmd {
+class SppCreate extends Cmd {
 
     consume(payload) {
         let result;
@@ -40,7 +40,7 @@ class SipdCmdSppCreate extends SipdCmd {
         for (const item of items) {
             const [res] = this.dequeue.createQueue({
                 mode: this.mode,
-                type: SipdQueue.QUEUE_SPP,
+                type: Queue.QUEUE_SPP,
                 data: item,
                 callback: socket?.callback,
             });
@@ -60,4 +60,4 @@ class SipdCmdSppCreate extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdSppCreate;
+module.exports = SppCreate;

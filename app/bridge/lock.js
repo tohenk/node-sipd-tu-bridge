@@ -23,32 +23,32 @@
  */
 
 const Work = require('@ntlab/work/work');
-const SipdLogger = require('../sipd/logger');
-const SipdTimer = require('../sipd/timer');
-const { SipdError, SipdAbortError } = require('../sipd/error');
+const Logger = require('../core/logger');
+const Timer = require('../core/timer');
+const { GeneralError, AbortError } = require('../core/error');
 const _ = require('@ntlab/ntlib/translator');
 
 const dtag = 'lock';
 
 /**
- * SIPD user lock manager.
+ * User lock manager.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdLockManager {
+class LockManager {
 
     /**
      * Get lock for user.
      *
      * @param {string} user User id
-     * @returns {SipdUserLock}
+     * @returns {UserLock}
      */
     static get(user) {
         if (this.locks === undefined) {
             this.locks = {};
         }
         if (this.locks[user] === undefined) {
-            this.locks[user] = new SipdUserLock(user, this.store);
+            this.locks[user] = new UserLock(user, this.store);
         }
         return this.locks[user];
     }
@@ -56,11 +56,11 @@ class SipdLockManager {
     /**
      * Get lock store.
      *
-     * @returns {typeof SipdLockStore}
+     * @returns {typeof LockStore}
      */
     static get store() {
         if (this._store === undefined) {
-            this._store = SipdLockStoreMemory;
+            this._store = LockStoreMemory;
         }
         return this._store;
     }
@@ -68,7 +68,7 @@ class SipdLockManager {
     /**
      * Set lock store.
      *
-     * @param {typeof SipdLockStore} storeClass Store class
+     * @param {typeof LockStore} storeClass Store class
      */
     static set store(storeClass) {
         this._store = storeClass;
@@ -80,20 +80,20 @@ class SipdLockManager {
 }
 
 /**
- * SIPD user lock.
+ * User lock.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdUserLock {
+class UserLock {
 
     constructor(user, storeClass) {
         /** @type {string} */
         this.user = user;
         const store = new storeClass(this);
-        if (!store instanceof SipdLockStore) {
-            throw SipdError.create('Lock storage must be instance of SipdLockStore');
+        if (!store instanceof LockStore) {
+            throw GeneralError.create('Lock storage must be instance of LockStore');
         }
-        /** @type {SipdLockStore} */
+        /** @type {LockStore} */
         this.store = store;
         /** @type {string[]} */
         this.aborts = [];
@@ -107,21 +107,21 @@ class SipdUserLock {
      */
     acquire(lock) {
         return new Promise((resolve, reject) => {
-            const timer = new SipdTimer({delta: 60});
+            const timer = new Timer({delta: 60});
             const f = () => {
                 if (this.aborts.includes(lock)) {
                     this.aborts.splice(this.aborts.indexOf(lock), 1);
-                    return reject(SipdAbortError.create(`Lock %store% %user%:%lock% is aborted`,
+                    return reject(AbortError.create(`Lock %store% %user%:%lock% is aborted`,
                         {store: this.store.name, user: this.user, lock}));
                 }
                 this.store.free(lock)
                     .then(res => {
                         if (res) {
-                            SipdLogger.activity(dtag)(_('Lock %store% %user%:%lock% is acquired...',
+                            Logger.activity(dtag)(_('Lock %store% %user%:%lock% is acquired...',
                                 {store: this.store.name, user: this.user, lock}));
                             resolve();
                         } else {
-                            timer.check(t => SipdLogger.activity(dtag)(_('Lock %store% %user%:%lock% is still held after %duration%...',
+                            timer.check(t => Logger.activity(dtag)(_('Lock %store% %user%:%lock% is still held after %duration%...',
                                 {store: this.store.name, user: this.user, lock, duration: t.elapsedTime})));
                             setTimeout(() => f(), 100);
                         }
@@ -140,7 +140,7 @@ class SipdUserLock {
      */
     update(lock) {
         return this.store.tick(lock, res => res &&
-            SipdLogger.activity(dtag)(_('Lock %store% %user%:%lock% is updated...',
+            Logger.activity(dtag)(_('Lock %store% %user%:%lock% is updated...',
                 {store: this.store.name, user: this.user, lock})));
     }
 
@@ -153,7 +153,7 @@ class SipdUserLock {
     release(lock) {
         return Work.works([
             [w => this.store.prune(lock)],
-            [w => Promise.resolve(SipdLogger.activity(dtag)(_('Lock %store% %user%:%lock% is released...',
+            [w => Promise.resolve(Logger.activity(dtag)(_('Lock %store% %user%:%lock% is released...',
                 {store: this.store.name, user: this.user, lock}))), w => w.getRes(0)],
             [w => Promise.resolve(w.getRes(0))],
         ]);
@@ -174,11 +174,11 @@ class SipdUserLock {
 }
 
 /**
- * SIPD lock store.
+ * Lock store.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdLockStore {
+class LockStore {
 
     constructor(owner) {
         /** @type {string} */
@@ -215,7 +215,7 @@ class SipdLockStore {
         }
         if (clean) {
             this.stale = [];
-            const time = SipdLockStore.getTime() - SipdLockManager.STALE_MS;
+            const time = LockStore.getTime() - LockManager.STALE_MS;
             while (true) {
                 if (!this.locks.length || this.locks[0].time > time) {
                     break;
@@ -223,7 +223,7 @@ class SipdLockStore {
                 this.stale.push(...this.locks.splice(0, 1).map(a => a.lock));
             }
             if (this.stale.length) {
-                SipdLogger.activity(dtag)(_('Cleaned stale %store% lock %user%:%lock%...',
+                Logger.activity(dtag)(_('Cleaned stale %store% lock %user%:%lock%...',
                     {store: this.name, user: this.user, lock: this.stale.join(', ')}));
             }
         }
@@ -266,9 +266,9 @@ class SipdLockStore {
         const idx = this.getIndex(lock);
         if (idx !== 0) {
             if (idx < 0) {
-                this.locks.push(SipdLockStore.create(lock));
+                this.locks.push(LockStore.create(lock));
             } else {
-                this.locks[idx].time = SipdLockStore.getTime();
+                this.locks[idx].time = LockStore.getTime();
             }
         }
         if (((Array.isArray(this.stale) && this.stale.length) || idx !== 0) && typeof this.doStore === 'function') {
@@ -285,7 +285,7 @@ class SipdLockStore {
      * @returns {Promise<boolean>}
      */
     async tick(lock, cb) {
-        return this.check(lock, () => (this.locks[0].time = SipdLockStore.getTime(), true), cb);
+        return this.check(lock, () => (this.locks[0].time = LockStore.getTime(), true), cb);
     }
 
     /**
@@ -319,11 +319,11 @@ class SipdLockStore {
 }
 
 /**
- * SIPD lock store in memory.
+ * Lock store in memory.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdLockStoreMemory extends SipdLockStore {
+class LockStoreMemory extends LockStore {
 
     initialize() {
         this.name = 'memory';
@@ -331,11 +331,11 @@ class SipdLockStoreMemory extends SipdLockStore {
 }
 
 /**
- * SIPD lock store in Redis.
+ * Lock store in Redis.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdLockStoreRedis extends SipdLockStore {
+class LockStoreRedis extends LockStore {
 
     initialize() {
         this.name = 'redis';
@@ -344,12 +344,12 @@ class SipdLockStoreRedis extends SipdLockStore {
         this.storeInterval = 10;
         this.getRedis = async () => {
             if (this.redis === undefined) {
-                if (!SipdLockStoreRedis._con) {
-                    throw SipdError.create('Redis connection string is not set');
+                if (!LockStoreRedis._con) {
+                    throw GeneralError.create('Redis connection string is not set');
                 }
                 this._ready = false;
                 const { createClient } = require('redis');
-                this.redis = createClient({url: SipdLockStoreRedis._con});
+                this.redis = createClient({url: LockStoreRedis._con});
                 this.redis
                     .on('error', err => {
                         if (this._ready) {
@@ -362,12 +362,12 @@ class SipdLockStoreRedis extends SipdLockStore {
                     .connect();
             }
             await new Promise(resolve => {
-                const timer = new SipdTimer({delta: 60});
+                const timer = new Timer({delta: 60});
                 const f = () => {
                     if (this._ready) {
                         resolve();
                     } else {
-                        timer.check(t => SipdLogger.activity(dtag)(_('Still waiting Redis connection to be ready after %duration%...',
+                        timer.check(t => Logger.activity(dtag)(_('Still waiting Redis connection to be ready after %duration%...',
                             {duration: t.elapsedTime})));
                         setTimeout(() => f(), 1000);
                     }
@@ -376,7 +376,7 @@ class SipdLockStoreRedis extends SipdLockStore {
             });
         }
         this.doRefresh = async () => {
-            const time = SipdLockStore.getTime();
+            const time = LockStore.getTime();
             if (this.refreshTime === undefined || this.refreshTime + this.refreshInterval < time) {
                 this.refreshTime = time;
                 await this.getRedis();
@@ -385,7 +385,7 @@ class SipdLockStoreRedis extends SipdLockStore {
             }
         }
         this.doStore = async () => {
-            const time = SipdLockStore.getTime();
+            const time = LockStore.getTime();
             if (this.storeTime === undefined || this.storeTime + this.storeInterval < time) {
                 this.storeTime = time;
                 await this.redis.set(this.key, JSON.stringify(this.locks));
@@ -397,7 +397,7 @@ class SipdLockStoreRedis extends SipdLockStore {
      * Set Redis connection string.
      *
      * @param {string} con Connection string
-     * @returns {typeof SipdLockStoreRedis}
+     * @returns {typeof LockStoreRedis}
      */
     static setConnection(con) {
         this._con = con;
@@ -405,4 +405,4 @@ class SipdLockStoreRedis extends SipdLockStore {
     }
 }
 
-module.exports = { SipdLockManager, SipdUserLock, SipdLockStore, SipdLockStoreMemory, SipdLockStoreRedis };
+module.exports = { LockManager, UserLock, LockStore, LockStoreMemory, LockStoreRedis };

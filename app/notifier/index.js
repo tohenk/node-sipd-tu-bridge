@@ -22,58 +22,54 @@
  * SOFTWARE.
  */
 
-const SipdUtil = require('./util');
+const UrlFetch = require('@ntlab/urllib/fetch');
 
 /**
- * Timer check callback.
- *
- * @callback SipdTimerFunction
- * @param {SipdTimer} t Timer object
- * @returns {void}
- */
-
-/**
- * Execute callback for every second delta time.
+ * Callback notifier.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdTimer
-{
-    constructor(options) {
-        this.options = options || {};
-        this.lastTime;
-        this.startTime = new Date().getTime();
-        this.delta = this.options.delta || 5;
-    }
+class Notifier {
 
     /**
-     * Check if callback should be called.
+     * Notify result.
      *
-     * @param {SipdTimerFunction} callback The callback
-     * @returns {void}
+     * @param {string} callback Callback url with optionally hash as token
+     * @param {object} data Data to sent
+     * @returns {Promise<any>}
      */
-    check(callback) {
-        this.deltaTime = Math.floor((new Date().getTime() - this.startTime) / 1000);
-        if (
-            this.deltaTime > 0 &&
-            this.deltaTime % this.delta === 0 &&
-            (this.lastTime === undefined || this.lastTime < this.deltaTime)
-        ) {
-            this.lastTime = this.deltaTime;
-            if (typeof callback === 'function') {
-                callback(this);
-            }
+    static notify(callback, data) {
+        const [url, token] = this.getCallback(callback);
+        const headers = {};
+        if (token) {
+            headers.authorization = `Bearer ${token}`;
         }
+        const notifier = new UrlFetch();
+        return notifier.fetch(url, {
+            method: 'POST',
+            headers,
+            dataType: 'application/json',
+            data: Buffer.from(JSON.stringify(data)),
+        });
     }
 
     /**
-     * Get formatted elapsed time.
+     * Get callback url along with bearer token.
      *
-     * @returns {string}
+     * @param {string} callback Callback url
+     * @returns {[string, ?string]}
      */
-    get elapsedTime() {
-        return SipdUtil.formatTime(this.deltaTime);
+    static getCallback(callback) {
+        if (typeof callback === 'string') {
+            let token;
+            if (callback.includes('#')) {
+                const p = callback.indexOf('#');
+                token = callback.substr(p + 1);
+                callback = callback.substr(0, p);
+            }
+            return [callback, token];
+        }
     }
 }
 
-module.exports = SipdTimer;
+module.exports = Notifier;

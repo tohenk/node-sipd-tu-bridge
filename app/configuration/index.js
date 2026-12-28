@@ -26,8 +26,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const Cmd = require('@ntlab/ntlib/cmd');
-const SipdLogger = require('./sipd/logger');
-const { SipdRoleSwitcher } = require('./sipd/role');
+const Logger = require('../core/logger');
+const { RoleSwitcher } = require('../role');
 const { Translator } = require('@ntlab/ntlib/translator');
 const _ = require('@ntlab/ntlib/translator');
 
@@ -35,7 +35,7 @@ Cmd.addBool('help', 'h', 'Show program usage').setAccessible(false);
 Cmd.addVar('mode', 'm', 'Set bridge mode, spp, lpj, or util', 'bridge-mode');
 Cmd.addVar('config', 'c', 'Set configuration file', 'filename');
 Cmd.addVar('port', 'p', 'Set server port to listen', 'port');
-Cmd.addVar('url', '', 'Set Sipd url', 'url');
+Cmd.addVar('url', '', 'Set url', 'url');
 Cmd.addVar('profile', '', 'Use profile for operation', 'profile');
 Cmd.addBool('clean', '', 'Clean profile directory');
 Cmd.addBool('queue', 'q', 'Enable queue saving and loading');
@@ -142,15 +142,15 @@ class Configuration {
             }
         }
         // set roles directory
-        SipdRoleSwitcher.setDir(path.join(this.workdir, 'roles'));
+        RoleSwitcher.setDir(path.join(this.workdir, 'roles'));
         // add default bridges
         if (!this.bridges) {
             const year = new Date().getFullYear();
             this.bridges = {[`sipd-${year}`]: {year}};
         }
-        SipdLogger
-            .setDefaults(SipdLogger.FILE, {logdir: path.join(this.workdir, Configuration.LOG_DIR)})
-            .create(SipdLogger.FILE);
+        Logger
+            .setDefaults(Logger.FILE, {logdir: path.join(this.workdir, Configuration.LOG_DIR)})
+            .create(Logger.FILE);
         // set defaults
         const defaults = {
             ui: '@ntlab/sipd-tu-bridge-ui',
@@ -167,8 +167,8 @@ class Configuration {
             }
         }
         if (this.redis) {
-            const { SipdLockManager, SipdLockStoreRedis } = require('./bridge/lock');
-            SipdLockManager.store = SipdLockStoreRedis.setConnection(this.redis);
+            const { LockManager, LockStoreRedis } = require('../bridge/lock');
+            LockManager.store = LockStoreRedis.setConnection(this.redis);
             console.log(_('Redis connection %con%', {con: this.redis}));
         }
         this.initialized = true;
@@ -310,7 +310,7 @@ class Configuration {
      * @returns {boolean}
      */
     updateRoles(roles) {
-        const rs = SipdRoleSwitcher
+        const rs = RoleSwitcher
             .switchTo(roles.unit)
             .update(roles.roles);
         return rs.saved;

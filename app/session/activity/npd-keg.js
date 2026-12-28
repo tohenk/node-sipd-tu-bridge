@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 
-const SipdActivitySelector = require('.');
+const ActivitySelector = require('.');
 const { By } = require('selenium-webdriver');
 
 /**
@@ -30,11 +30,11 @@ const { By } = require('selenium-webdriver');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdNpdKegActivitySelector extends SipdActivitySelector {
+class NpdKegActivitySelector extends ActivitySelector {
 
     initialize() {
         this.listSelector = By.xpath('//div[contains(@class,"css-Sj-ej-fe3f0j")]/div/span/div/span[2]');
     }
 }
 
-module.exports = SipdNpdKegActivitySelector;
+module.exports = NpdKegActivitySelector;

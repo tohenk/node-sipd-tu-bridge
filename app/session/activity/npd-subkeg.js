@@ -22,20 +22,20 @@
  * SOFTWARE.
  */
 
-const SipdActivitySelector = require('.');
-const { SipdVoterActivity } = require('../query/activity');
+const ActivitySelector = require('.');
+const { VoterActivity } = require('../query/activity');
 
 /**
  * Activity selector for NPD Sub Keg.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdNpdSubKegActivitySelector extends SipdActivitySelector {
+class NpdSubKegActivitySelector extends ActivitySelector {
 
     select(value) {
-        const voter = new SipdVoterActivity(this.parent, {value});
+        const voter = new VoterActivity(this.parent, {value});
         return voter.walk();
     }
 }
 
-module.exports = SipdNpdSubKegActivitySelector;
+module.exports = NpdSubKegActivitySelector;

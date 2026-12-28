@@ -23,18 +23,18 @@
  */
 
 const fs = require('fs');
-const Queue = require('@ntlab/work/queue');
-const Sipd = require('../sipd');
-const SipdActivitySelector = require('./activity');
-const SipdQueue = require('../queue');
-const SipdUtil = require('../sipd/util');
-const Util = require('@ntlab/ntlib/util');
-const { SipdError, SipdOperationError } = require('../sipd/error');
-const { SipdQueryBase } = require('./query');
-const { SipdReader } = require('./reader');
-const { SipdVoterPegawai } = require('./query/pegawai');
-const { SipdVoterRekanan } = require('./query/rekanan');
-const { SipdVoterNpd } = require('./query/npd');
+const work = require('@ntlab/work');
+const Core = require('../core');
+const ActivitySelector = require('./activity');
+const Queue = require('../queue');
+const Util = require('../core/util');
+const formatDate = require('@ntlab/ntlib/util').formatDate;
+const { GeneralError, OperationError } = require('../core/error');
+const { QueryBase } = require('./query');
+const { Reader } = require('./reader');
+const { VoterPegawai } = require('./query/pegawai');
+const { VoterRekanan } = require('./query/rekanan');
+const { VoterNpd } = require('./query/npd');
 const { By, Key, WebElement } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
@@ -45,7 +45,7 @@ const dtag = 'session';
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdSession {
+class Session {
 
     fn = ['stop', 'sleep', 'waitCaptcha', 'captchaImage', 'solveCaptcha', 'reloadCaptcha']
 
@@ -57,8 +57,8 @@ class SipdSession {
     constructor(options) {
         this.options = options;
         this.bridge = options.bridge;
-        this.sipd = new Sipd(options);
-        this.works = this.sipd.works;
+        this.core = new Core(options);
+        this.works = this.core.works;
         this.initialize();
         this.doInitialize();
     }
@@ -67,10 +67,10 @@ class SipdSession {
      * Do internal initialization.
      */
     initialize() {
-        const ctx = this.sipd;
+        const ctx = this.core;
         for (const fn of this.fn) {
             this[fn] = function(...args) {
-                return this.sipd[fn].apply(ctx, args);
+                return this.core[fn].apply(ctx, args);
             }
         }
         // PDF optimizer using Ghostscript:
@@ -124,7 +124,7 @@ class SipdSession {
      * @returns {Function}
      */
     debug(tag) {
-        return this.sipd.debug(tag ?? dtag);
+        return this.core.debug(tag ?? dtag);
     }
 
     /**
@@ -134,7 +134,7 @@ class SipdSession {
      */
     onStateChange(handler) {
         if (typeof handler === 'function') {
-            this.sipd.onState = handler;
+            this.core.onState = handler;
         }
     }
 
@@ -144,7 +144,7 @@ class SipdSession {
      * @returns {object}
      */
     state() {
-        return this.sipd.state;
+        return this.core.state;
     }
 
     /**
@@ -153,18 +153,18 @@ class SipdSession {
      * @returns {boolean}
      */
     ready() {
-        return this.sipd.ready;
+        return this.core.ready;
     }
 
     /**
      * Create account charge.
      *
      * @param {string} key The key
-     * @returns {SipdSession}
+     * @returns {Session}
      */
     createAfektasi(key) {
         key = key.toLowerCase();
-        this[key] = SipdAfektasiFactory.create(key);
+        this[key] = AfektasiFactory.create(key);
         return this;
     }
 
@@ -173,12 +173,12 @@ class SipdSession {
      *
      * @param {string} key The key
      * @param {string} id The account id
-     * @returns {SipdAfektasi}
+     * @returns {Afektasi}
      */
     getAfektasi(key, id) {
         key = key.toLowerCase();
-        if (this[key] === undefined || !this[key] instanceof SipdAfektasiFactory) {
-            throw SipdError.create('Account charges %key% is not registered', {key});
+        if (this[key] === undefined || !this[key] instanceof AfektasiFactory) {
+            throw GeneralError.create('Account charges %key% is not registered', {key});
         }
         return this[key].get(id);
     }
@@ -191,10 +191,10 @@ class SipdSession {
      * @returns {string}
      */
     saveCaptcha(data, dir = 'captcha') {
-        const content = SipdUtil.getMimeContent(data, true);
+        const content = Util.getMimeContent(data, true);
         if (content.data) {
-            const filename = this.sipd.genFilename(dir, content.checksum + '.' + (content.mimetype.indexOf('png') > 0 ? 'png' : 'jpg'));
-            return this.sipd.saveFile(filename, content.data);
+            const filename = this.core.genFilename(dir, content.checksum + '.' + (content.mimetype.indexOf('png') > 0 ? 'png' : 'jpg'));
+            return this.core.saveFile(filename, content.data);
         }
     }
 
@@ -290,17 +290,17 @@ class SipdSession {
     /**
      * Create a reader for handle query action.
      *
-     * @param {SipdQueryBase} query
-     * @param {typeof SipdReader} readerClass
+     * @param {QueryBase} query
+     * @param {typeof Reader} readerClass
      */
     createReader(query, readerClass) {
-        const reader = new readerClass(this.sipd);
+        const reader = new readerClass(this.core);
         query.onAction = result => {
             if (result?.values?.url) {
                 const url = result.values.url;
                 delete result.values.url;
                 return this.works([
-                    [w => this.sipd.doOpenInNewTab(url, [
+                    [w => this.core.doOpenInNewTab(url, [
                         [w => reader.extract()],
                         [w => new Promise((resolve, reject) => {
                             Object.assign(result.values, w.res);
@@ -362,9 +362,9 @@ class SipdSession {
      */
     start() {
         return this.works([
-            [w => this.waitUntilReady(), w => !this.sipd.ready],
+            [w => this.waitUntilReady(), w => !this.core.ready],
             [w => this.doStartup(), w => this.options.startup],
-            [w => this.sipd.open()],
+            [w => this.core.open()],
         ]);
     }
 
@@ -376,14 +376,14 @@ class SipdSession {
     login() {
         return this.works([
             [w => this.start()],
-            [w => this.sipd.login(this.cred?.username, this.cred?.password, [this.cred?.role, this.cred?.idx])],
+            [w => this.core.login(this.cred?.username, this.cred?.password, [this.cred?.role, this.cred?.idx])],
         ]);
     }
 
     /**
      * Perform data query match operation.
      *
-     * @param {SipdQueryBase} query Query data
+     * @param {QueryBase} query Query data
      * @param {object|Function} options Options or data row iterator function
      * @returns {Promise<any>}
      */
@@ -393,11 +393,11 @@ class SipdSession {
             options = {onIterate: options};
         }
         if (typeof options.onIterate === 'function') {
-            query.mode = SipdQueryBase.ITERATE;
+            query.mode = QueryBase.ITERATE;
             query.onIterate = options.onIterate;
         } else {
             if (options.match) {
-                query.mode = SipdQueryBase.MATCH | SipdQueryBase.MATCH_EXIST;
+                query.mode = QueryBase.MATCH | QueryBase.MATCH_EXIST;
             }
         }
         return query.walk();
@@ -406,7 +406,7 @@ class SipdSession {
     /**
      * Execute an action on pager.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {string} action Action to perform
      * @param {string} status Queue status
      * @returns {Promise<any>}
@@ -416,7 +416,7 @@ class SipdSession {
             const el = queue.values.action;
             return this.works([
                 [w => el.click()],
-                [w => this.sipd.click({el, data: By.xpath(`../div/div/button/span/p[text()="${action}"]/../..`)})],
+                [w => this.core.click({el, data: By.xpath(`../div/div/button/span/p[text()="${action}"]/../..`)})],
             ]);
         } else {
             return Promise.resolve();
@@ -430,7 +430,7 @@ class SipdSession {
      * @returns {Promise<any>}
      */
     dismissModal(title) {
-        return this.sipd.waitAndClick(By.xpath(`//header[text()="${title}"]/../button[@aria-label="Close"]`));
+        return this.core.waitAndClick(By.xpath(`//header[text()="${title}"]/../button[@aria-label="Close"]`));
     }
 
     /**
@@ -468,7 +468,7 @@ class SipdSession {
                 [w => Promise.resolve(store[values[0]] = values[1]), w => w.getRes(1).includes(values[2].toLowerCase())],
             ]);
         } else {
-            return Promise.reject(SipdOperationError.create('State requires three parameters (column, value, css)'));
+            return Promise.reject(OperationError.create('State requires three parameters (column, value, css)'));
         }
     }
 
@@ -483,8 +483,8 @@ class SipdSession {
         return this.works([
             [w => el.click()],
             [w => el.getAttribute('aria-controls')],
-            [w => this.sipd.findElements(By.xpath(`//*[@id="${w.getRes(1)}"]/div[contains(text(),"${value}")]`))],
-            [w => Promise.reject(SipdOperationError.create('Combobox value %value% not available', {value})), w => w.getRes(2).length === 0],
+            [w => this.core.findElements(By.xpath(`//*[@id="${w.getRes(1)}"]/div[contains(text(),"${value}")]`))],
+            [w => Promise.reject(OperationError.create('Combobox value %value% not available', {value})), w => w.getRes(2).length === 0],
             [w => w.getRes(2)[0].click(), w => w.getRes(2).length],
         ]);
     }
@@ -513,18 +513,18 @@ class SipdSession {
      */
     fillDatePicker(el, value) {
         return this.works([
-            [w => Promise.reject(SipdOperationError.create('Date %value% is not valid', {value})),
+            [w => Promise.reject(OperationError.create('Date %value% is not valid', {value})),
                 w => value instanceof Date && isNaN(value)],
-            [w => this.sipd.clickWait(el)],
+            [w => this.core.clickWait(el)],
             [w => el.getAttribute('readonly')],
             [w => this.flatpickrGet()],
             [w => this.flatpickrPick(w.getRes(3), value)],
             [w => el.sendKeys(Key.TAB), w => w.getRes(2)],
             [w => el.getAttribute('value')],
-            [w => Promise.resolve(SipdUtil.getDate(w.getRes(6)))],
-            [w => Promise.reject(SipdOperationError.create('Date %value% is not expected of %expected%',
+            [w => Promise.resolve(Util.getDate(w.getRes(6)))],
+            [w => Promise.reject(OperationError.create('Date %value% is not expected of %expected%',
                 {expected: value, value: w.getRes(7)})),
-                w => SipdUtil.dateSerial(value) != SipdUtil.dateSerial(w.getRes(7))],
+                w => Util.dateSerial(value) != Util.dateSerial(w.getRes(7))],
         ]);
     }
 
@@ -537,19 +537,19 @@ class SipdSession {
      */
     fillDatePicker2(el, value) {
         return this.works([
-            [w => Promise.reject(SipdOperationError.create('Date %value% is not valid', {value})),
+            [w => Promise.reject(OperationError.create('Date %value% is not valid', {value})),
                 w => value instanceof Date && isNaN(value)],
-            [w => this.sipd.driver.executeScript(
+            [w => this.core.driver.executeScript(
                 function(el, date) {
                     if (el._flatpickr) {
                         el._flatpickr.setDate(date);
                         return el._flatpickr.selectedDates[el._flatpickr.selectedDates.length - 1].toString();
                     }
                 }, el, value)],
-            [w => Promise.resolve(SipdUtil.getDate(w.getRes(1)))],
-            [w => Promise.reject(SipdOperationError.create('Date %value% is not expected of %expected%',
+            [w => Promise.resolve(Util.getDate(w.getRes(1)))],
+            [w => Promise.reject(OperationError.create('Date %value% is not expected of %expected%',
                 {expected: value, value: w.getRes(2)})),
-                w => SipdUtil.dateSerial(value) != SipdUtil.dateSerial(w.getRes(2))],
+                w => Util.dateSerial(value) != Util.dateSerial(w.getRes(2))],
         ]);
     }
 
@@ -563,7 +563,7 @@ class SipdSession {
     fillRole(el, value) {
         return this.works([
             [w => el.click()],
-            [w => this.doQuery(new SipdVoterPegawai(this.sipd, {value}))],
+            [w => this.doQuery(new VoterPegawai(this.core, {value}))],
         ]);
     }
 
@@ -572,13 +572,13 @@ class SipdSession {
      *
      * @param {WebElement} el Element
      * @param {string|string[]} value Partner data
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     fillRekanan(el, value, queue) {
         return this.works([
             [w => el.click()],
-            [w => this.doQuery(new SipdVoterRekanan(this.sipd, {value, queue}))],
+            [w => this.doQuery(new VoterRekanan(this.core, {value, queue}))],
         ]);
     }
 
@@ -587,13 +587,13 @@ class SipdSession {
      *
      * @param {WebElement} el Element
      * @param {string|string[]} value NPD data
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     fillNpd(el, value, queue) {
         return this.works([
             [w => el.click()],
-            [w => this.doQuery(new SipdVoterNpd(this.sipd, {value, queue}))],
+            [w => this.doQuery(new VoterNpd(this.core, {value, queue}))],
         ]);
     }
 
@@ -606,9 +606,9 @@ class SipdSession {
      * @returns {Promise<any>}
      */
     fillKegiatan(el, value, kegSeq) {
-        /** @type {typeof SipdActivitySelector} */
+        /** @type {typeof ActivitySelector} */
         const activityClass = kegSeq === 0 ? this.kegSelector : this.subkegSelector;
-        const selector = new activityClass(this.sipd);
+        const selector = new activityClass(this.core);
         return this.works([
             [w => el.click()],
             [w => selector.select(value)],
@@ -620,20 +620,20 @@ class SipdSession {
      *
      * @param {WebElement} el Element
      * @param {number} value Charge ammount
-     * @param {SipdAfektasi} afektasi Account charge
+     * @param {Afektasi} afektasi Account charge
      * @returns {Promise<any>}
      */
     fillAfektasi(el, value, afektasi) {
         return this.works([
-            [w => this.sipd.waitForPresence({el, data: By.xpath('.//div/div/div[@class="animate-pulse"]')}, {presence: false, timeout: 0})],
-            [w => this.sipd.sleep(this.sipd.opdelay)],
-            [w => this.sipd.findElements(By.xpath('//div[@class="css-kw-3t-2fa3"]/div/div/div[@class="col-span-7"]/div/div[1]/div/span[1]'))],
+            [w => this.core.waitForPresence({el, data: By.xpath('.//div/div/div[@class="animate-pulse"]')}, {presence: false, timeout: 0})],
+            [w => this.core.sleep(this.core.opdelay)],
+            [w => this.core.findElements(By.xpath('//div[@class="css-kw-3t-2fa3"]/div/div/div[@class="col-span-7"]/div/div[1]/div/span[1]'))],
             [w => this.fillAccount(w.getRes(2), value, afektasi)],
-            [w => Promise.reject(SipdOperationError.create('Unable to allocate %value% to %account%, available %available%',
-                {value: SipdUtil.fmtCurr(value), available: SipdUtil.fmtCurr(afektasi.sisa), account: [afektasi.keg, afektasi.rek].join('-')})),
+            [w => Promise.reject(OperationError.create('Unable to allocate %value% to %account%, available %available%',
+                {value: Util.fmtCurr(value), available: Util.fmtCurr(afektasi.sisa), account: [afektasi.keg, afektasi.rek].join('-')})),
                 w => w.getRes(3) === 0],
-            [w => Promise.reject(SipdOperationError.create('Unable to allocate %value% to %account%, account unavailable',
-                {value: SipdUtil.fmtCurr(value), account: [afektasi.keg, afektasi.rek].join('-')})),
+            [w => Promise.reject(OperationError.create('Unable to allocate %value% to %account%, account unavailable',
+                {value: Util.fmtCurr(value), account: [afektasi.keg, afektasi.rek].join('-')})),
                 w => w.getRes(3) === false],
         ]);
     }
@@ -643,13 +643,13 @@ class SipdSession {
      *
      * @param {WebElement[]} accounts Elements
      * @param {number} value Charge ammount
-     * @param {SipdAfektasi} afektasi Account charge
+     * @param {Afektasi} afektasi Account charge
      * @returns {Promise<boolean|number>}
      */
     fillAccount(accounts, value, afektasi) {
         return new Promise((resolve, reject) => {
             let result = false;
-            const q = new Queue([...accounts], el => {
+            const q = new work.Queue([...accounts], el => {
                 this.works([
                     [w => this.isAccount(el, afektasi)],
                     [w => this.canFillAccount(el, value, afektasi), w => w.getRes(0)],
@@ -675,13 +675,13 @@ class SipdSession {
      * Is element match account charge?
      *
      * @param {WebElement} el Element
-     * @param {SipdAfektasi} afektasi Account charge
+     * @param {Afektasi} afektasi Account charge
      * @returns {Promise<boolean>}
      */
     isAccount(el, afektasi) {
         return this.works([
             [w => el.getAttribute('innerText')],
-            [w => Promise.resolve(SipdUtil.pickCurr(w.getRes(0)) === afektasi.rek)],
+            [w => Promise.resolve(Util.pickCurr(w.getRes(0)) === afektasi.rek)],
         ]);
     }
 
@@ -690,7 +690,7 @@ class SipdSession {
      *
      * @param {WebElement} el Element
      * @param {number} value Charge ammount
-     * @param {SipdAfektasi} afektasi Account charge
+     * @param {Afektasi} afektasi Account charge
      * @returns {Promise<boolean>}
      */
     canFillAccount(el, value, afektasi) {
@@ -701,9 +701,9 @@ class SipdSession {
             )],
             [w => el.findElement(By.xpath('../../../../../div[@class="col-span-12"]/div/div/div/div/div/input[@role="combobox"]'))],
             [w => Promise.resolve(w.getRes(1).getAttribute('innerText'))],
-            [w => Promise.resolve(afektasi.sisa = parseFloat(SipdUtil.pickCurr(w.getRes(3))))],
-            [w => this.sipd.reactSelect(w.getRes(2), 'PENDAPATAN ASLI DAERAH (PAD)'), w => afektasi.sisa >= value],
-            [w => this.sipd.fillInput(w.getRes(0), null, this.options.clearUsingKey), w => afektasi.sisa >= value],
+            [w => Promise.resolve(afektasi.sisa = parseFloat(Util.pickCurr(w.getRes(3))))],
+            [w => this.core.reactSelect(w.getRes(2), 'PENDAPATAN ASLI DAERAH (PAD)'), w => afektasi.sisa >= value],
+            [w => this.core.fillInput(w.getRes(0), null, this.options.clearUsingKey), w => afektasi.sisa >= value],
             [w => new Promise((resolve, reject) => {
                 const input = w.getRes(0);
                 const chars = value.toString().split('');
@@ -711,7 +711,7 @@ class SipdSession {
                     if (chars.length) {
                         const x = chars.shift();
                         input.sendKeys(x)
-                            .then(() => setTimeout(() => f(), this.sipd.typedelay))
+                            .then(() => setTimeout(() => f(), this.core.typedelay))
                             .catch(err => reject(err));
                     } else {
                         resolve(true);
@@ -730,10 +730,10 @@ class SipdSession {
      */
     flatpickrGet() {
         return this.works([
-            [w => this.sipd.findElements(By.xpath('//div[contains(@class,"flatpickr-calendar")]'))],
+            [w => this.core.findElements(By.xpath('//div[contains(@class,"flatpickr-calendar")]'))],
             [w => new Promise((resolve, reject) => {
                 let res = null;
-                const q = new Queue([...w.getRes(0)], dtpicker => {
+                const q = new work.Queue([...w.getRes(0)], dtpicker => {
                     this.works([
                         [x => dtpicker.getAttribute('class')],
                         [x => Promise.resolve(res = dtpicker), x => x.getRes(0).indexOf('open') >= 0],
@@ -757,10 +757,10 @@ class SipdSession {
         return this.works([
             [w => el.findElement(By.xpath('.//input[@aria-label="Year"]'))],
             [w => w.getRes(0).getAttribute('value')],
-            [w => this.sipd.fillInput(w.getRes(0), date.getFullYear()), w => w.getRes(1) != date.getFullYear()],
+            [w => this.core.fillInput(w.getRes(0), date.getFullYear()), w => w.getRes(1) != date.getFullYear()],
             [w => el.findElement(By.xpath('.//select[@aria-label="Month"]'))],
             [w => w.getRes(3).getAttribute('value')],
-            [w => this.sipd.fillSelect(w.getRes(3), date.getMonth()), w => w.getRes(4) != date.getMonth()],
+            [w => this.core.fillSelect(w.getRes(3), date.getMonth()), w => w.getRes(4) != date.getMonth()],
             [w => el.findElements(By.xpath(`.//div[@class="dayContainer"]/span[contains(@class,"flatpickr-day") and text()="${date.getDate()}"]`))],
             [w => this.flatpickrDay(w.getRes(6), date)],
         ]);
@@ -786,7 +786,7 @@ class SipdSession {
                     return true;
                 }
             }
-            const q = new Queue([...days], flatpickrDay => {
+            const q = new work.Queue([...days], flatpickrDay => {
                 let dayel;
                 this.works([
                     [w => flatpickrDay.getAttribute('outerHTML')],
@@ -809,7 +809,7 @@ class SipdSession {
             });
             q.once('done', () => {
                 if (!picked) {
-                    reject(SipdOperationError.create('Unable to fill date %date%', {date}));
+                    reject(OperationError.create('Unable to fill date %date%', {date}));
                 } else {
                     resolve();
                 }
@@ -821,7 +821,7 @@ class SipdSession {
      * Handle form fill-in.
      *
      * @param {string} name Form name
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {string[]} files Files
      * @returns {object[]}
      */
@@ -870,7 +870,7 @@ class SipdSession {
             // fall back to non mapped value if undefined
             if (value === undefined) {
                 if (r.f.flags.includes('*')) {
-                    throw SipdError.create('Form %name%: %label% value is mandatory', {name, label});
+                    throw GeneralError.create('Form %name%: %label% value is mandatory', {name, label});
                 }
                 value = r.v;
             }
@@ -881,7 +881,7 @@ class SipdSession {
                 if (p > 0) {
                     vcond = value.substr(0, p);
                     value = value.substr(p + 1);
-                    const operators = Object.keys(SipdUtil.OPERATORS);
+                    const operators = Object.keys(Util.OPERATORS);
                     for (const op of operators) {
                         if (vcond.indexOf(op) > 0) {
                             const params = vcond.split(op).map(p => p.trim());
@@ -891,7 +891,7 @@ class SipdSession {
                                     params[i] = pvalue;
                                 }
                             }
-                            okay = SipdUtil.cmp(op, params[0], params[1]);
+                            okay = Util.cmp(op, params[0], params[1]);
                             break;
                         }
                     }
@@ -930,7 +930,7 @@ class SipdSession {
             }
             // check for safe string
             if (typeof value === 'string' && value.length) {
-                value = SipdUtil.getSafeStr(value);
+                value = Util.getSafeStr(value);
             }
             // handle special key
             if (key.indexOf(':') > 0) {
@@ -975,7 +975,7 @@ class SipdSession {
                         data.onfill = (el, value) => this.fillRadio(el, value);
                         break;
                     case 'ROLE':
-                        data.onfill = (el, value) => this.fillRole(el, SipdUtil.normalize(this.bridge.getUser(value)?.username));
+                        data.onfill = (el, value) => this.fillRole(el, Util.normalize(this.bridge.getUser(value)?.username));
                         break;
                     case 'REKANAN':
                         data.onfill = (el, value) => this.fillRekanan(el, value, queue);
@@ -992,9 +992,9 @@ class SipdSession {
                                 if (afektasi.isValid()) {
                                     return this.fillAfektasi(el, value, afektasi);
                                 }
-                                return Promise.reject(SipdOperationError.create('Unable to fill allocation with invalid metadata'));
+                                return Promise.reject(OperationError.create('Unable to fill allocation with invalid metadata'));
                             } else {
-                                return Promise.reject(SipdOperationError.create('Unable to fill allocation without metadata'));
+                                return Promise.reject(OperationError.create('Unable to fill allocation without metadata'));
                             }
                         }
                         break;
@@ -1023,7 +1023,7 @@ class SipdSession {
                                 case 'click':
                                     return el.click();
                             }
-                            throw SipdError.create('Invalid DO action: %value%', {value})
+                            throw GeneralError.create('Invalid DO action: %value%', {value})
                         }
                         break;
                 }
@@ -1040,7 +1040,7 @@ class SipdSession {
                             break;
                         // fill value using javascript
                         case '$':
-                            data.onfill = (el, value) => this.sipd.driver.executeScript(
+                            data.onfill = (el, value) => this.core.driver.executeScript(
                                 function(el, value) {
                                     $(el).val(value);
                                 }, el, value);
@@ -1048,8 +1048,8 @@ class SipdSession {
                         // add waiting
                         case '+':
                             data.done = (d, next) => {
-                                this.debug(dtag)(_('Wait %delay% ms before continuing', {delay: this.sipd.animdelay}));
-                                this.sipd.sleep(this.sipd.animdelay)
+                                this.debug(dtag)(_('Wait %delay% ms before continuing', {delay: this.core.animdelay}));
+                                this.core.sleep(this.core.animdelay)
                                     .then(() => next())
                                     .catch(err => {
                                         throw err;
@@ -1066,7 +1066,7 @@ class SipdSession {
                 if (!data.onfill) {
                     // date time picker
                     if (key.toLowerCase().includes('tanggal')) {
-                        data.onfill = (el, value) => this.fillDatePicker(el, SipdUtil.getDate(value, r.f.flags.includes('&')));
+                        data.onfill = (el, value) => this.fillDatePicker(el, Util.getDate(value, r.f.flags.includes('&')));
                     }
                     data.canfill = (tag, el, value) => {
                         return new Promise((resolve, reject) => {
@@ -1089,9 +1089,9 @@ class SipdSession {
                     }
                 }
                 data.afterfill = el => this.works([
-                    [w => this.sipd.isStale(el)],
+                    [w => this.core.isStale(el)],
                     [w => this.getError(el), w => !w.getRes(0)],
-                    [w => Promise.reject(SipdOperationError.create(w.getRes(1))), w => !w.getRes(0) && w.getRes(1)],
+                    [w => Promise.reject(OperationError.create(w.getRes(1))), w => !w.getRes(0) && w.getRes(1)],
                     [w => Promise.resolve(), w => w.getRes(0) || !w.getRes(1)],
                 ]);
                 if (this.options.clearUsingKey) {
@@ -1148,7 +1148,7 @@ class SipdSession {
     /**
      * Perform form fill-in.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {string} name Form name
      * @param {By} form Form selector
      * @param {By} submit Submit selector 
@@ -1160,7 +1160,7 @@ class SipdSession {
             queue.files = [];
         }
         delete queue.filesize;
-        return this.sipd.formSubmit(form,
+        return this.core.formSubmit(form,
             submit,
             this.handleFormFill(name, queue, queue.files),
             {
@@ -1168,9 +1168,9 @@ class SipdSession {
                 postfillCallback: form => {
                     if (this.options.waitFileUpload && queue.filesize) {
                         const multiplier = Math.ceil(queue.filesize / (100 * 1024));
-                        const ms = this.sipd.delay * multiplier;
+                        const ms = this.core.delay * multiplier;
                         this.debug(dtag)(_('Wait for file upload in %delay% ms', {delay: ms}));
-                        return this.sipd.sleep(ms);
+                        return this.core.sleep(ms);
                     } else {
                         return Promise.resolve();
                     }
@@ -1183,13 +1183,13 @@ class SipdSession {
     /**
      * Do queue clean up.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     cleanQueue(queue) {
         return this.works([
             [w => new Promise((resolve, reject) => {
-                const q = new Queue(queue.files, file => {
+                const q = new work.Queue(queue.files, file => {
                     if (fs.existsSync(file)) {
                         fs.unlinkSync(file);
                     }
@@ -1205,7 +1205,7 @@ class SipdSession {
      * Store file in temporary directory for processing, optionally optimize it
      * for PDF file.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {Buffer|string|object} value File data
      * @param {string} ext File extension
      * @returns {Promise<any>}
@@ -1224,23 +1224,23 @@ class SipdSession {
                 value = Buffer.from(value.data);
             }
             if (!Buffer.isBuffer(value)) {
-                return reject(SipdOperationError.create('Value for file upload must be buffer'));
+                return reject(OperationError.create('Value for file upload must be buffer'));
             }
-            let storedFile = this.sipd.genFilename(tmpdirname, `${queue.id}.${ext}`);
+            let storedFile = this.core.genFilename(tmpdirname, `${queue.id}.${ext}`);
             let storedSize = value.byteLength;
             let maxSizeByte, saved = false, optimize = false;
             const done = () => {
                 if (maxSizeByte && storedSize > maxSizeByte) {
-                    reject(SipdOperationError.create('File size is larger than %size%', {size: maxSize}));
+                    reject(OperationError.create('File size is larger than %size%', {size: maxSize}));
                 } else {
                     if (!saved) {
-                        this.sipd.saveFile(storedFile, value);
+                        this.core.saveFile(storedFile, value);
                     }
                     if (fs.existsSync(storedFile)) {
                         queue.filesize = storedSize;
                         resolve(storedFile);
                     } else {
-                        reject(SipdOperationError.create('File not found %file%', {file: storedFile}));
+                        reject(OperationError.create('File not found %file%', {file: storedFile}));
                     }
                 }
             }
@@ -1251,7 +1251,7 @@ class SipdSession {
                         break;
                     case 'size':
                         if (maxSize) {
-                            maxSizeByte = SipdUtil.getBytes(maxSize);
+                            maxSizeByte = Util.getBytes(maxSize);
                             if (storedSize > maxSizeByte) {
                                 optimize = true;
                             }
@@ -1260,8 +1260,8 @@ class SipdSession {
                 }
             }
             if (optimize) {
-                const tmpfile = this.sipd.genFilename(tmpdirname, `${queue.id}.orig.${ext}`);
-                this.sipd.saveFile(tmpfile, value);
+                const tmpfile = this.core.genFilename(tmpdirname, `${queue.id}.orig.${ext}`);
+                this.core.saveFile(tmpfile, value);
                 const exec = require('child_process').exec;
                 const cmd = this.pdfOptimizer
                     .replace(/%IN%/g, tmpfile)
@@ -1290,9 +1290,9 @@ class SipdSession {
                             msg = stderr.toString().trim();
                         }
                         if (msg) {
-                            reject(SipdOperationError.create('Unable to optimize PDF: %error%', {error: msg}));
+                            reject(OperationError.create('Unable to optimize PDF: %error%', {error: msg}));
                         } else {
-                            reject(SipdOperationError.create('An error occured while optimizing PDF'));
+                            reject(OperationError.create('An error occured while optimizing PDF'));
                         }
                     }
                 });
@@ -1322,14 +1322,14 @@ class SipdSession {
             return messages.join('\n');
         }
         return this.works([
-            [w => this.sipd.driver.takeScreenshot()],
-            [w => this.sipd.driver.getPageSource()],
+            [w => this.core.driver.takeScreenshot()],
+            [w => this.core.driver.getPageSource()],
             [w => Promise.resolve(Buffer.from(w.getRes(0), 'base64')), w => w.getRes(0)],
-            [w => Promise.resolve(`${this.bridge.name}-${Util.formatDate(new Date(), 'yyyyMMddHHmmsszzz')}`), w => w.getRes(0)],
-            [w => Promise.resolve(this.sipd.saveFile(this.sipd.genFilename(dir, `${w.getRes(3)}.html`), w.getRes(1))), w => w.getRes(0)],
-            [w => Promise.resolve(this.sipd.saveFile(this.sipd.genFilename(dir, `${w.getRes(3)}.png`), w.getRes(2))), w => w.getRes(0)],
-            [w => Promise.resolve(this.sipd.saveFile(this.sipd.genFilename(dir, `${w.getRes(3)}.err`), f(message))), w => w.getRes(0) && message],
-            [w => Promise.resolve(this.sipd.saveFile(this.sipd.genFilename(dir, `${w.getRes(3)}.json`), JSON.stringify(data))), w => w.getRes(0) && data],
+            [w => Promise.resolve(`${this.bridge.name}-${formatDate(new Date(), 'yyyyMMddHHmmsszzz')}`), w => w.getRes(0)],
+            [w => Promise.resolve(this.core.saveFile(this.core.genFilename(dir, `${w.getRes(3)}.html`), w.getRes(1))), w => w.getRes(0)],
+            [w => Promise.resolve(this.core.saveFile(this.core.genFilename(dir, `${w.getRes(3)}.png`), w.getRes(2))), w => w.getRes(0)],
+            [w => Promise.resolve(this.core.saveFile(this.core.genFilename(dir, `${w.getRes(3)}.err`), f(message))), w => w.getRes(0) && message],
+            [w => Promise.resolve(this.core.saveFile(this.core.genFilename(dir, `${w.getRes(3)}.json`), JSON.stringify(data))), w => w.getRes(0) && data],
         ]);
     }
 }
@@ -1339,7 +1339,7 @@ class SipdSession {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdAfektasi {
+class Afektasi {
 
     keys = {
         kuota: false,
@@ -1364,15 +1364,15 @@ class SipdAfektasi {
      *
      * @param {string} key The key
      * @param {any} value The value
-     * @returns {SipdAfektasi}
+     * @returns {Afektasi}
      */
     set(key, value) {
         if (!key) {
-            throw SipdError.create('Key is required');
+            throw GeneralError.create('Key is required');
         }
         key = key.toLowerCase();
         if (!Object.keys(this.keys).includes(key)) {
-            throw SipdError.create('Unknown key %key%', {key});
+            throw GeneralError.create('Unknown key %key%', {key});
         }
         this[key] = value;
         return this;
@@ -1381,7 +1381,7 @@ class SipdAfektasi {
     /**
      * Clear all values.
      *
-     * @returns {SipdAfektasi}
+     * @returns {Afektasi}
      */
     clear() {
         for (const k of Object.keys(this.keys)) {
@@ -1410,7 +1410,7 @@ class SipdAfektasi {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdAfektasiFactory {
+class AfektasiFactory {
 
     constructor(name) {
         /** @type {string} */
@@ -1421,14 +1421,14 @@ class SipdAfektasiFactory {
      * Get account charge.
      *
      * @param {string} id The account id
-     * @returns {SipdAfektasi}
+     * @returns {Afektasi}
      */
     get(id) {
         if (this.items === undefined) {
             this.items = {};
         }
         if (this.items[id] === undefined) {
-            this.items[id] = new SipdAfektasi(this.name, id);
+            this.items[id] = new Afektasi(this.name, id);
         }
         return this.items[id];
     }
@@ -1437,7 +1437,7 @@ class SipdAfektasiFactory {
      * Purge account charge.
      *
      * @param {string} id The account id
-     * @returns {SipdAfektasiFactory}
+     * @returns {AfektasiFactory}
      */
     purge(id) {
         if (this.items && this.items[id] !== undefined) {
@@ -1450,7 +1450,7 @@ class SipdAfektasiFactory {
      * Create account charge factory.
      *
      * @param {string} name The account name
-     * @returns {SipdAfektasiFactory}
+     * @returns {AfektasiFactory}
      */
     static create(name) {
         if (this.instances === undefined) {
@@ -1463,4 +1463,4 @@ class SipdAfektasiFactory {
     }
 }
 
-module.exports = SipdSession;
+module.exports = Session;

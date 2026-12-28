@@ -22,16 +22,16 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const SipdComponent = require('.');
+const work = require('@ntlab/work');
+const Component = require('.');
 const { By, WebElement } = require('selenium-webdriver');
 
 /**
- * SIPD data row component.
+ * Data row component.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdComponentDataRow extends SipdComponent {
+class DataRow extends Component {
 
     initialize() {
         this._title = this.getTitle();
@@ -45,10 +45,10 @@ class SipdComponentDataRow extends SipdComponent {
     doSetup() {
         this
             .reset()
-            .setPart(SipdComponentDataRow.ROWS, this.options.tableSelector ??
-                './/div[contains(@class,"css-table-responsive")]', SipdComponent.REQUIRED)
-            .setPart(SipdComponentDataRow.EMPTY, this.options.emptySelector ??
-                './/div[@class="container-no-data-access-modal"]', SipdComponent.REQUIRED)
+            .setPart(DataRow.ROWS, this.options.tableSelector ??
+                './/div[contains(@class,"css-table-responsive")]', Component.REQUIRED)
+            .setPart(DataRow.EMPTY, this.options.emptySelector ??
+                './/div[@class="container-no-data-access-modal"]', Component.REQUIRED)
             .setWrapper();
         return this.queryParts();
     }
@@ -63,7 +63,7 @@ class SipdComponentDataRow extends SipdComponent {
             [w => this._rows.findElements(By.xpath('.//table/tbody/tr')), w => this._rows],
             [w => new Promise((resolve, reject) => {
                 const rows = [];
-                const q = new Queue([...w.res], el => {
+                const q = new work.Queue([...w.res], el => {
                     this.isRow(el)
                         .then(res => {
                             if (res) {
@@ -105,4 +105,4 @@ class SipdComponentDataRow extends SipdComponent {
     static get EMPTY() { return 'EMPTY' }
 }
 
-module.exports = SipdComponentDataRow;
+module.exports = DataRow;

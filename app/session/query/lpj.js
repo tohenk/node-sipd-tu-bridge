@@ -22,15 +22,15 @@
  * SOFTWARE.
  */
 
-const { SipdQueryBase } = require('.');
-const SipdUtil = require('../../sipd/util');
+const { QueryBase } = require('.');
+const Util = require('../../core/util');
 
 /**
  * Handles LPJ data paging.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueryLpj extends SipdQueryBase {
+class QueryLpj extends QueryBase {
 
     doSetup() {
         this.id = 'LPJ';
@@ -41,11 +41,11 @@ class SipdQueryLpj extends SipdQueryBase {
     doInitialize() {
         this.group = this.options.jenis;
         const tgl = [
-            SipdUtil.getDate(this.data.getDataValue('LPJ_START')),
-            SipdUtil.getDate(this.data.getDataValue('LPJ_END'))
+            Util.getDate(this.data.getDataValue('LPJ_START')),
+            Util.getDate(this.data.getDataValue('LPJ_END'))
         ];
         this.diffs = [
-            ['tgl', tgl, SipdUtil.isDateInRange.bind(SipdUtil)],
+            ['tgl', tgl, Util.isDateInRange.bind(Util)],
         ];
         this.onResult = () => {
             this.data[`${this.id}`] = this.data.values.no;
@@ -55,4 +55,4 @@ class SipdQueryLpj extends SipdQueryBase {
     }
 }
 
-module.exports = { SipdQueryLpj };
+module.exports = { QueryLpj };

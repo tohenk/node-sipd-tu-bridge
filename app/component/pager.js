@@ -22,20 +22,20 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const SipdComponent = require('.');
-const { SipdError } = require('../../sipd/error');
+const work = require('@ntlab/work');
+const Component = require('.');
+const { GeneralError } = require('../core/error');
 const { By, WebElement } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
 const dtag = 'pager';
 
 /**
- * SIPD data pagination component.
+ * Data pagination component.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdComponentPager extends SipdComponent {
+class Pager extends Component {
 
     PAGINATION_CLASS = 'pagination-custom'
 
@@ -51,7 +51,7 @@ class SipdComponentPager extends SipdComponent {
     doSetup() {
         this
             .reset()
-            .setPart(SipdComponentPager.PAGER, this.options.paginationSelector ??
+            .setPart(Pager.PAGER, this.options.paginationSelector ??
                 './/div[@class="container-pagination-table-list"]')
             .setWrapper();
         return this.queryParts();
@@ -63,13 +63,13 @@ class SipdComponentPager extends SipdComponent {
      * @param {number} skip Skip page navigation
      * @returns {Promise<[{page: string, el: WebElement}]>}
      */
-    listPages(skip = SipdComponentPager.SKIP_ALL) {
+    listPages(skip = Pager.SKIP_ALL) {
         const res = [];
         const skips = [];
         for (const [k, v] of Object.entries({
-            previous: SipdComponentPager.SKIP_PREV,
-            next: SipdComponentPager.SKIP_NEXT,
-            break: SipdComponentPager.SKIP_JUMP,
+            previous: Pager.SKIP_PREV,
+            next: Pager.SKIP_NEXT,
+            break: Pager.SKIP_JUMP,
         })) {
             if ((skip & v) === v) {
                 skips.push(k);
@@ -81,7 +81,7 @@ class SipdComponentPager extends SipdComponent {
         return this.works([
             [w => this._pager.findElements(By.xpath(`.//ul[@class="${this.PAGINATION_CLASS}"]/li[not (${skipped})]/a`))],
             [w => new Promise((resolve, reject) => {
-                const q = new Queue(w.getRes(0), el => {
+                const q = new work.Queue(w.getRes(0), el => {
                     const r = page => {
                         res.push({page, el});
                         q.next();
@@ -150,7 +150,7 @@ class SipdComponentPager extends SipdComponent {
             }
             const f = () => {
                 this.works([
-                    [w => this.listPages(SipdComponentPager.SKIP_PREV | SipdComponentPager.SKIP_NEXT)],
+                    [w => this.listPages(Pager.SKIP_PREV | Pager.SKIP_NEXT)],
                     [w => Promise.resolve(w.getRes(0).find(p => p.page === page.toString())?.el)],
                     [w => Promise.resolve(jumpPage(w.getRes(0))), w => !w.getRes(1)],
                     [w => Promise.resolve(w.getRes(1) || w.getRes(2))],
@@ -191,10 +191,10 @@ class SipdComponentPager extends SipdComponent {
             onwork = options.onwork;
         }
         if (typeof onrows !== 'function') {
-            throw SipdError.create('Each page requires onrows handler');
+            throw GeneralError.create('Each page requires onrows handler');
         }
         if (typeof onwork !== 'function') {
-            throw SipdError.create('Each page requires onwork handler');
+            throw GeneralError.create('Each page requires onwork handler');
         }
         return this.works([
             // get current page
@@ -214,7 +214,7 @@ class SipdComponentPager extends SipdComponent {
                     }
                     rows = rows.slice(options.states.row - 1, options.states.row);
                 }
-                const q = new Queue(rows, row => {
+                const q = new work.Queue(rows, row => {
                     try {
                         const works = onwork(row);
                         this.works(works)
@@ -237,11 +237,11 @@ class SipdComponentPager extends SipdComponent {
     static get SKIP_JUMP() { return 4 }
     static get SKIP_ALL() {
         return (
-            SipdComponentPager.SKIP_PREV |
-            SipdComponentPager.SKIP_NEXT |
-            SipdComponentPager.SKIP_JUMP
+            Pager.SKIP_PREV |
+            Pager.SKIP_NEXT |
+            Pager.SKIP_JUMP
         );
     }
 }
 
-module.exports = SipdComponentPager;
+module.exports = Pager;

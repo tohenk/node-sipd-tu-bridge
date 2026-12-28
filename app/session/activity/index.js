@@ -22,10 +22,10 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const Sipd = require('../../sipd');
-const SipdUtil = require('../../sipd/util');
-const { SipdOperationError } = require('../../sipd/error');
+const work = require('@ntlab/work');
+const Core = require('../../core');
+const Util = require('../../core/util');
+const { OperationError } = require('../../core/error');
 const { By } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
@@ -36,10 +36,10 @@ const dtag = 'activity';
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdActivitySelector {
+class ActivitySelector {
 
     /**
-     * @type {Sipd}
+     * @type {Core}
      */
     parent = null
 
@@ -67,12 +67,12 @@ class SipdActivitySelector {
             [w => this.parent.findElements(this.listSelector)],
             [w => new Promise((resolve, reject) => {
                 const items = w.res;
-                const q = new Queue(items, item => {
+                const q = new work.Queue(items, item => {
                     let itemText;
                     this.parent.works([
                         [x => item.getAttribute('innerText')],
-                        [x => Promise.resolve(SipdUtil.pickKeg(x.getRes(0)))],
-                        [x => Promise.resolve(SipdUtil.matchKeg(x.getRes(1), value))],
+                        [x => Promise.resolve(Util.pickKeg(x.getRes(0)))],
+                        [x => Promise.resolve(Util.matchKeg(x.getRes(1), value))],
                         [x => item.findElement(this.chooseSelector), x => x.getRes(2)],
                         [x => x.getRes(3).click(), x => x.getRes(2)],
                         [x => Promise.resolve(fulfilled = true), x => x.getRes(2)],
@@ -91,7 +91,7 @@ class SipdActivitySelector {
                 });
                 q.once('done', () => resolve());
             })],
-            [w => Promise.reject(SipdOperationError.create('Unable to fill activity %activity%', {activity: value})),
+            [w => Promise.reject(OperationError.create('Unable to fill activity %activity%', {activity: value})),
                 w => !fulfilled],
             [w => this.parent.sleep(this.parent.opdelay),
                 w => fulfilled],
@@ -99,4 +99,4 @@ class SipdActivitySelector {
     }
 }
 
-module.exports = SipdActivitySelector;
+module.exports = ActivitySelector;

@@ -29,7 +29,7 @@ const _ = require('@ntlab/ntlib/translator');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdUtil {
+class Util {
 
     /**
      * Perform simple comparison.
@@ -562,4 +562,4 @@ class SipdUtil {
     }
 }
 
-module.exports = SipdUtil;
+module.exports = Util;

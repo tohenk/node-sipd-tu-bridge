@@ -22,21 +22,21 @@
  * SOFTWARE.
  */
 
-const { SipdQuerySpp } = require('./spp');
+const { QuerySpp } = require('./spp');
 
 /**
  * Handles SP2D data paging.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQuerySp2d extends SipdQuerySpp {
+class QuerySp2d extends QuerySpp {
 
     doSetup() {
-        this.id = SipdQuerySpp.SP2D;
+        this.id = QuerySpp.SP2D;
         this.title = 'Surat Perintah Pencairan Dana';
         this.pageTitle = 'Surat Perintah Pencairan Dana | Pencairan';
         this.navigates = ['Pengeluaran', 'SP2D', 'Pencairan'];
     }
 }
 
-module.exports = { SipdQuerySp2d };
+module.exports = { QuerySp2d };

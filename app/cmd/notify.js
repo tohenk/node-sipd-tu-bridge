@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('.');
+const Cmd = require('.');
 const _ = require('@ntlab/ntlib/translator');
 
 /**
@@ -30,7 +30,7 @@ const _ = require('@ntlab/ntlib/translator');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdNotify extends SipdCmd {
+class Notify extends Cmd {
 
     consume(payload) {
         const { socket } = payload;
@@ -43,4 +43,4 @@ class SipdCmdNotify extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdNotify;
+module.exports = Notify;

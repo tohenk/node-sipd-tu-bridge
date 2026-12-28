@@ -22,21 +22,21 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const SipdComponent = require('.');
-const SipdUtil = require('../util');
-const { SipdOperationError } = require('../../sipd/error');
+const work = require('@ntlab/work');
+const Component = require('.');
+const Util = require('../core/util');
+const { OperationError } = require('../core/error');
 const { By } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
 const dtag = 'filter';
 
 /**
- * SIPD data filtering component.
+ * Data filtering component.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdComponentFilter extends SipdComponent {
+class Filter extends Component {
 
     initialize() {
         this._title = this.getTitle();
@@ -53,10 +53,10 @@ class SipdComponentFilter extends SipdComponent {
         this.data = this.options.filter;
         this
             .reset()
-            .setPart(SipdComponentFilter.FILTER, this.data.input)
-            .setPart(SipdComponentFilter.TOGGLER, this.data.toggler)
-            .setPart(SipdComponentFilter.CHOICES, this.data.filter)
-            .setPart(SipdComponentFilter.SUBMIT, this.data.submit)
+            .setPart(Filter.FILTER, this.data.input)
+            .setPart(Filter.TOGGLER, this.data.toggler)
+            .setPart(Filter.CHOICES, this.data.filter)
+            .setPart(Filter.SUBMIT, this.data.submit)
             .setWrapper();
         return this.queryParts();
     }
@@ -75,11 +75,11 @@ class SipdComponentFilter extends SipdComponent {
             [w => this.parent.clickExpanded(this._toggler), w => this._toggler && w.getRes(0) === 'false'],
             [w => this._choices.click(), w => this._choices && key],
             [w => this._choices.findElements(By.xpath(`./../*/*/button/span/p[text()="${key}"]/../..`)), w => this._choices && key],
-            [w => Promise.reject(SipdOperationError.create('No filter key found for %key%', {key})), w => this._choices && key && !w.getRes(4).length],
+            [w => Promise.reject(OperationError.create('No filter key found for %key%', {key})), w => this._choices && key && !w.getRes(4).length],
             [w => w.getRes(3)[0].click(), w => this._choices && key && w.getRes(3).length],
             [w => new Promise((resolve, reject) => {
                 if (Array.isArray(this._filter) && !Array.isArray(value)) {
-                    return reject(SipdOperationError.create('Filter value must be an array'));
+                    return reject(OperationError.create('Filter value must be an array'));
                 }
                 const selectors = Array.isArray(this._filter) ? this.data.input : [this.data.input];
                 const searches = Array.isArray(this._filter) ? this._filter : [this._filter];
@@ -94,10 +94,10 @@ class SipdComponentFilter extends SipdComponent {
                         label: labels[i],
                     });
                 }
-                const q = new Queue(queues, s => {
+                const q = new work.Queue(queues, s => {
                     const data = {
                         elements: [s.el],
-                        value: typeof s.value === 'function' ? s.value() : SipdUtil.escapeTerm(s.value),
+                        value: typeof s.value === 'function' ? s.value() : Util.escapeTerm(s.value),
                         clearUsingKey: this.parent.options.clearUsingKey,
                     }
                     this.parent.debug(dtag)(_('Applying filter %filter% with %value%',
@@ -123,4 +123,4 @@ class SipdComponentFilter extends SipdComponent {
     static get CHOICES() { return 'CHOICES' }
 }
 
-module.exports = SipdComponentFilter;
+module.exports = Filter;

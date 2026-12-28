@@ -22,15 +22,15 @@
  * SOFTWARE.
  */
 
-const { SipdQueryBase, SipdVoter } = require('.');
-const SipdUtil = require('../../sipd/util');
+const { QueryBase, Voter } = require('.');
+const Util = require('../../core/util');
 
 /**
  * Handles partner selection.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdVoterRekanan extends SipdVoter {
+class VoterRekanan extends Voter {
 
     doSetup() {
         this.id = 'REKANAN-VOTER';
@@ -67,11 +67,11 @@ class SipdVoterRekanan extends SipdVoter {
     }
 
     get jenis() {
-        return this.options.jenis ?? SipdVoterRekanan.REKANAN_USAHA;
+        return this.options.jenis ?? VoterRekanan.REKANAN_USAHA;
     }
 
     get usaha() {
-        return this.jenis === SipdVoterRekanan.REKANAN_USAHA;
+        return this.jenis === VoterRekanan.REKANAN_USAHA;
     }
 
     static get REKANAN_USAHA() { return 'usaha' }
@@ -84,7 +84,7 @@ class SipdVoterRekanan extends SipdVoter {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueryRekanan extends SipdVoterRekanan {
+class QueryRekanan extends VoterRekanan {
 
     doPostSetup() {
         this.id = 'REKANAN';
@@ -92,13 +92,13 @@ class SipdQueryRekanan extends SipdVoterRekanan {
     }
 
     doPreInitialize() {
-        this.mode = SipdQueryBase.MATCH;
+        this.mode = QueryBase.MATCH;
         this.dialog = false;
         this.data.value = [
-            SipdUtil.getSafeStr(this.data.getMappedData('info.rekanan')),
+            Util.getSafeStr(this.data.getMappedData('info.rekanan')),
             this.data.getMappedData('info.nik'),
         ];
     }
 }
 
-module.exports = { SipdVoterRekanan, SipdQueryRekanan };
+module.exports = { VoterRekanan, QueryRekanan };

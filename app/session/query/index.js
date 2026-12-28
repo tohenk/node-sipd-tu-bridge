@@ -22,11 +22,11 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const SipdPage = require('../../sipd/component/page');
-const SipdUtil = require('../../sipd/util');
-const { SipdNotFoundError, SipdOperationError, SipdRestartError, SipdStopError } = require('../../sipd/error');
-const { SipdQuery, SipdQueryColumn } = require('../../sipd/query');
+const work = require('@ntlab/work');
+const Page = require('../../component/page');
+const Util = require('../../core/util');
+const { NotFoundError, OperationError, RestartError, StopError } = require('../../core/error');
+const { Query, QueryColumn } = require('../../query');
 const { By, WebElement } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
@@ -37,7 +37,7 @@ const dtag = 'query';
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueryBase extends SipdQuery {
+class QueryBase extends Query {
 
     setup() {
         /** @type {string} */
@@ -46,7 +46,7 @@ class SipdQueryBase extends SipdQuery {
         this.title;
         /** @type {string} */
         this.pageTitle;
-        this.mode = SipdQueryBase.MATCH;
+        this.mode = QueryBase.MATCH;
         this.restartOnIterate = false;
         this.progressInitialValue = 'Baru';
         this.doPreSetup();
@@ -61,7 +61,7 @@ class SipdQueryBase extends SipdQuery {
         this.doPostInitialize();
         this.doPageInitialize();
         this.doCreatePage();
-        this.queryState = new SipdQueryState(this.columns, this.diffs);
+        this.queryState = new QueryState(this.columns, this.diffs);
     }
 
     doSetup() {
@@ -74,11 +74,11 @@ class SipdQueryBase extends SipdQuery {
     }
 
     doSetupColumns() {
-        if (SipdQueryBase.cmaps === undefined && this.parent?.options?.cmaps) {
-            SipdQueryBase.cmaps = SipdColumnsMap.create(this.parent.options.cmaps);
+        if (QueryBase.cmaps === undefined && this.parent?.options?.cmaps) {
+            QueryBase.cmaps = ColumnsMap.create(this.parent.options.cmaps);
         }
-        if (SipdQueryBase.cmaps) {
-            this.defaultColumns = SipdQueryBase.cmaps.get(this.id);
+        if (QueryBase.cmaps) {
+            this.defaultColumns = QueryBase.cmaps.get(this.id);
         }
     }
 
@@ -95,7 +95,7 @@ class SipdQueryBase extends SipdQuery {
     }
 
     doCreatePage() {
-        this.page = new SipdPage(this.parent, {
+        this.page = new Page(this.parent, {
             name: this.title || this.name,
             title: this.options.title || this.pageTitle || this.title,
             ...this.getPageOptions(),
@@ -144,7 +144,7 @@ class SipdQueryBase extends SipdQuery {
     /**
      * Get column normalizer function.
      *
-     * @param {SipdQueryColumn} col The column
+     * @param {QueryColumn} col The column
      * @returns {string}
      */
     getNormalizer(col) {
@@ -169,7 +169,7 @@ class SipdQueryBase extends SipdQuery {
     /**
      * Get column stringable function.
      *
-     * @param {SipdQueryColumn} col The column
+     * @param {QueryColumn} col The column
      * @returns {string}
      */
     getStringable(col) {
@@ -208,7 +208,7 @@ class SipdQueryBase extends SipdQuery {
         return this.parent.works([
             [w => el.findElements(selector)],
             [w => new Promise((resolve, reject) => {
-                const q = new Queue([...w.getRes(0).reverse()], p => {
+                const q = new work.Queue([...w.getRes(0).reverse()], p => {
                     if (!res) {
                         this.parent.works([
                             [x => p.getAttribute('innerHTML')],
@@ -230,28 +230,28 @@ class SipdQueryBase extends SipdQuery {
     /**
      * Get row data for data paging colums.
      *
-     * @param {SipdQueryColumn[]} columns Columns data
+     * @param {QueryColumn[]} columns Columns data
      * @param {WebElement} el The Element
      * @returns {Promise<object>}
      */
     getRowData(columns, el) {
         return new Promise((resolve, reject) => {
             const res = {};
-            const q = new Queue([...columns], col => {
+            const q = new work.Queue([...columns], col => {
                 const works = [];
                 switch (col.type) {
-                    case SipdQueryColumn.COL_ACTION:
+                    case QueryColumn.COL_ACTION:
                         works.push(...[
                             [w => this.parent.findElement({el, data: col.xpath})],
                         ]);
                         break;
-                    case SipdQueryColumn.COL_ACTION_URL:
+                    case QueryColumn.COL_ACTION_URL:
                         works.push(...[
                             [w => this.parent.findElement({el, data: col.xpath})],
                             [w => w.res.getAttribute('href')],
                         ]);
                         break;
-                    case SipdQueryColumn.COL_PROGRESS:
+                    case QueryColumn.COL_PROGRESS:
                         works.push(...[
                             [w => this.getProgress(el, col.xpath)],
                         ]);
@@ -335,7 +335,7 @@ class SipdQueryBase extends SipdQuery {
                         Object.assign(result, res);
                         result.values = values;
                         result.retval = el;
-                        if (this.isMode(SipdQueryBase.MATCH, SipdQueryBase.MATCH_ACTION) && result.actionCol) {
+                        if (this.isMode(QueryBase.MATCH, QueryBase.MATCH_ACTION) && result.actionCol) {
                             result.clicker = values[result.actionCol.name];
                         }
                         if (result.status !== undefined) {
@@ -345,7 +345,7 @@ class SipdQueryBase extends SipdQuery {
                         if (typeof this.onResult === 'function') {
                             this.onResult();
                         }
-                        reject(new SipdStopError());
+                        reject(new StopError());
                     } else {
                         resolve();
                     }
@@ -374,14 +374,14 @@ class SipdQueryBase extends SipdQuery {
                             result.retval.push(res);
                         }
                         if (this.restartOnIterate) {
-                            reject(new SipdRestartError());
+                            reject(new RestartError());
                         } else {
                             resolve();
                         }
                     })
                     .catch(err => reject(err));
             } else {
-                const actionCol = this.columns.find(column => column.type === SipdQueryColumn.COL_ACTION);
+                const actionCol = this.columns.find(column => column.type === QueryColumn.COL_ACTION);
                 if (actionCol) {
                     delete values[actionCol.name];
                 }
@@ -411,12 +411,12 @@ class SipdQueryBase extends SipdQuery {
         }
         const iterator = el => {
             switch (true) {
-                case this.isMode(SipdQueryBase.ITERATE):
+                case this.isMode(QueryBase.ITERATE):
                     return [
                         [x => this.getRowData(this.columns, el)],
                         [x => this.doIterate(el, x.getRes(0), result)],
                     ];
-                case this.isMode(SipdQueryBase.MATCH):
+                case this.isMode(QueryBase.MATCH):
                     return [
                         [x => this.getRowData(this.columns, el)],
                         [x => this.doMatch(el, x.getRes(0), result)],
@@ -426,12 +426,12 @@ class SipdQueryBase extends SipdQuery {
         const resolver = res => {
             return new Promise((resolve, reject) => {
                 switch (true) {
-                    case this.isMode(SipdQueryBase.ITERATE):
+                    case this.isMode(QueryBase.ITERATE):
                         resolve(res.retval || []);
                         break;
-                    case this.isMode(SipdQueryBase.MATCH):
+                    case this.isMode(QueryBase.MATCH):
                         let resolved;
-                        if (resolved === undefined && this.isMode(SipdQueryBase.MATCH_CUSTOM)) {
+                        if (resolved === undefined && this.isMode(QueryBase.MATCH_CUSTOM)) {
                             resolved = true;
                             if (typeof this.onAction === 'function') {
                                 this.onAction(res)
@@ -441,7 +441,7 @@ class SipdQueryBase extends SipdQuery {
                                 resolve(res.retval);
                             }
                         }
-                        if (resolved === undefined && this.isMode(SipdQueryBase.MATCH_ACTION)) {
+                        if (resolved === undefined && this.isMode(QueryBase.MATCH_ACTION)) {
                             resolved = res.clicker ? true : false;
                             if (resolved) {
                                 res.clicker.click()
@@ -449,7 +449,7 @@ class SipdQueryBase extends SipdQuery {
                                     .catch(err => reject(err));
                             }
                         }
-                        if (resolved === undefined && this.isMode(SipdQueryBase.MATCH_EXIST)) {
+                        if (resolved === undefined && this.isMode(QueryBase.MATCH_EXIST)) {
                             resolved = res.retval ? true : false;
                             if (resolved) {
                                 resolve(res.retval);
@@ -460,7 +460,7 @@ class SipdQueryBase extends SipdQuery {
                             resolve(res.retval);
                         }
                         if (!resolved) {
-                            reject(SipdOperationError.create('%title%: %value% not found',
+                            reject(OperationError.create('%title%: %value% not found',
                                 {title: this.page.getTitle(), value: this.queryState.expectedValue}));
                         }
                         break;
@@ -473,7 +473,7 @@ class SipdQueryBase extends SipdQuery {
             [w => this.parent.waitContent(), w => !this.dialog],
             [w => new Promise((resolve, reject) => {
                 const options = {};
-                if (this.isMode(SipdQueryBase.ITERATE) && this.restartOnIterate) {
+                if (this.isMode(QueryBase.ITERATE) && this.restartOnIterate) {
                     options.states = {};
                 }
                 const f = () => {
@@ -486,10 +486,10 @@ class SipdQueryBase extends SipdQuery {
                     ])
                     .then(() => resolve())
                     .catch(err => {
-                        if (err instanceof SipdNotFoundError) {
+                        if (err instanceof NotFoundError) {
                             return resolve();
                         }
-                        if (err instanceof SipdRestartError) {
+                        if (err instanceof RestartError) {
                             options.states.row++;
                             if (options.states.row > options.states.rows) {
                                 options.states.row = 1;
@@ -522,10 +522,10 @@ class SipdQueryBase extends SipdQuery {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdVoter extends SipdQueryBase {
+class Voter extends QueryBase {
 
     doPreInitialize() {
-        this.mode = SipdQueryBase.MATCH | SipdQueryBase.MATCH_ACTION;
+        this.mode = QueryBase.MATCH | QueryBase.MATCH_ACTION;
         this.dialog = true;
     }
 
@@ -545,7 +545,7 @@ class SipdVoter extends SipdQueryBase {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdColumnsMap {
+class ColumnsMap {
 
     /**
      * Get columns mapping.
@@ -561,7 +561,7 @@ class SipdColumnsMap {
      * Create columns map.
      *
      * @param {object} maps Columns map
-     * @returns {SipdColumnsMap}
+     * @returns {ColumnsMap}
      */
     static create(maps) {
         const res = new this();
@@ -603,7 +603,7 @@ class SipdColumnsMap {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueryState {
+class QueryState {
 
     constructor(columns, diffs) {
         this.states = [];
@@ -612,16 +612,16 @@ class SipdQueryState {
             if (column) {
                 const cmpFnOrRequired = opt !== undefined ? opt : true;
                 const cmpRef = typeof cmpFnOrRequired === 'function' ? value : column.asString(value);
-                this.states.push({column, ref: cmpRef, fnOrReq: cmpFnOrRequired, op: op ?? SipdUtil.EQ});
+                this.states.push({column, ref: cmpRef, fnOrReq: cmpFnOrRequired, op: op ?? Util.EQ});
             }
         }
-        /** @type {SipdQueryColumn} */
-        this.statusCol = columns.find(column => [SipdQueryColumn.COL_STATUS, SipdQueryColumn.COL_PROGRESS]
+        /** @type {QueryColumn} */
+        this.statusCol = columns.find(column => [QueryColumn.COL_STATUS, QueryColumn.COL_PROGRESS]
             .includes(column.type));
-        /** @type {SipdQueryColumn} */
-        this.actionCol = columns.find(column => column.type === SipdQueryColumn.COL_ACTION);
+        /** @type {QueryColumn} */
+        this.actionCol = columns.find(column => column.type === QueryColumn.COL_ACTION);
         /** @type {string} */
-        this.expectedValue = SipdUtil.kvStr(this.states
+        this.expectedValue = Util.kvStr(this.states
             .filter(v => v.fnOrReq)
             .map(v => [v.column.label ?? v.column.name, v.ref]));
     }
@@ -640,7 +640,7 @@ class SipdQueryState {
                 if (typeof state.fnOrReq === 'function') {
                     okay = state.fnOrReq(val, state.ref, state.op);
                 } else {
-                    okay = SipdUtil.cmp(state.op, val, state.ref);
+                    okay = Util.cmp(state.op, val, state.ref);
                 }
                 res.states.push(okay);
                 res.info.push(this.dbg(val, okay));
@@ -675,4 +675,4 @@ class SipdQueryState {
     }
 }
 
-module.exports = { SipdQueryBase, SipdVoter };
+module.exports = { QueryBase, Voter };

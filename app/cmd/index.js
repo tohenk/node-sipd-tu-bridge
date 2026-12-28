@@ -25,15 +25,15 @@
 const fs = require('fs');
 const path = require('path');
 const { Socket } = require('socket.io');
-const { SipdError } = require('../sipd/error');
+const { GeneralError } = require('../core/error');
 const _ = require('@ntlab/ntlib/translator');
 
 /**
- * Sipd command handler.
+ * Command handler.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmd {
+class Cmd {
 
     /** @type {string} */
     name = null
@@ -86,7 +86,7 @@ class SipdCmd {
      * @param {object} payload Data payload
      * @param {object} data Data values
      * @param {Socket} socket Client socket
-     * @returns {import('../queue').SipdQueueResult}
+     * @returns {import('../queue').QueueResult}
      */
     consume(payload) {
     }
@@ -131,7 +131,7 @@ class SipdCmd {
      */
     static register(mode = null, name = null, dirname = null, recursive = null) {
         if (this.app === undefined) {
-            throw SipdError.create('Application is not set');
+            throw GeneralError.create('Application is not set');
         }
         if (this.dir === undefined) {
             this.dir = __dirname;
@@ -152,7 +152,7 @@ class SipdCmd {
                 if (cmd !== 'index') {
                     const cmdname = [...name, cmd].join(':');
                     if (!this.get(cmdname)) {
-                        /** @type {typeof SipdCmd} */
+                        /** @type {typeof Cmd} */
                         const CmdClass = require(path.join(dir, cmd));
                         const CmdInstance = new CmdClass(cmdname, {parent: this.app, dequeue: this.app.dequeue});
                         if (mode) {
@@ -173,7 +173,7 @@ class SipdCmd {
      * Get registered command.
      *
      * @param {string} name Name
-     * @returns {SipdCmd}
+     * @returns {Cmd}
      */
     static get(name) {
         for (const cmd of this.commands) {
@@ -210,7 +210,7 @@ class SipdCmd {
     /**
      * Get available commands.
      *
-     * @returns {SipdCmd[]}
+     * @returns {Cmd[]}
      */
     static get commands() {
         if (!this._commands) {
@@ -231,4 +231,4 @@ class SipdCmd {
     }
 }
 
-module.exports = SipdCmd;
+module.exports = Cmd;

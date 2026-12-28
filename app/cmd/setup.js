@@ -23,7 +23,7 @@
  */
 
 const crypto = require('crypto');
-const SipdCmd = require('.');
+const Cmd = require('.');
 
 /**
  * Handle client setup to allow client to provide callback and public key
@@ -31,7 +31,7 @@ const SipdCmd = require('.');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdSetup extends SipdCmd {
+class Setup extends Cmd {
 
     consume(payload) {
         const { socket, data } = payload;
@@ -58,4 +58,4 @@ class SipdCmdSetup extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdSetup;
+module.exports = Setup;

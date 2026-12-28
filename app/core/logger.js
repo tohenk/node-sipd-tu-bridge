@@ -24,15 +24,15 @@
 
 const fs = require('fs');
 const path = require('path');
-const Logger = require('@ntlab/ntlib/logger');
-const { SipdError } = require('./error');
+const FileLogger = require('@ntlab/ntlib/logger');
+const { GeneralError } = require('./error');
 
 /**
  * SIPD logger.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdLogger {
+class Logger {
 
     /**
      * Get logger function.
@@ -43,7 +43,7 @@ class SipdLogger {
      */
     static logger(tag, options) {
         if (this.factory === undefined) {
-            throw SipdError.create('Logger is not created yet, make sure create() is called first');
+            throw GeneralError.create('Logger is not created yet, make sure create() is called first');
         }
         return this.factory(tag, options || {});
     }
@@ -66,7 +66,7 @@ class SipdLogger {
             if (!fs.existsSync(path.dirname(logFile))) {
                 fs.mkdirSync(path.dirname(logFile), {recursive: true});
             }
-            const logger = new Logger(logFile);
+            const logger = new FileLogger(logFile);
             if (typeof this.onLogs === 'function') {
                 logger.on('logs', logs => {
                     this.onLogs(logTag, logs);
@@ -159,4 +159,4 @@ class SipdLogger {
     static get DEFAULT_TAG() { return 'misc' }
 }
 
-module.exports = SipdLogger;
+module.exports = Logger;

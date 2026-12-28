@@ -22,33 +22,33 @@
  * SOFTWARE.
  */
 
-const Sipd = require('..');
-const SipdTimer = require('../timer');
-const Queue = require('@ntlab/work/queue');
-const { SipdOperationError } = require('../error');
+const Core = require('../core');
+const Timer = require('../core/timer');
+const work = require('@ntlab/work');
+const { OperationError } = require('../core/error');
 const { By, error, WebElement } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
 const dtag = 'component';
 
 /**
- * SIPD interaction component abstraction.
+ * Interaction component abstraction.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdComponent {
+class Component {
 
-    /** @type {typeof SipdComponent[]} */
+    /** @type {typeof Component[]} */
     _subComponents = []
 
     /**
      * Constructor.
      *
-     * @param {Sipd} parent Parent
+     * @param {Core} parent Parent
      * @param {object} options Options
      */
     constructor(parent, options) {
-        /** @type {Sipd} */
+        /** @type {Core} */
         this.parent = parent;
         this.options = options;
         this.works = this.parent.works.bind(this.parent);
@@ -59,7 +59,7 @@ class SipdComponent {
         this.initialize();
         this.components = [];
         for (const factory of this._subComponents) {
-            const name = SipdComponent.getName(factory.name).toLowerCase();
+            const name = Component.getName(factory.name).toLowerCase();
             const comp = new factory(this.parent, this.options);
             comp.enabled = true;
             // register exposed functions
@@ -98,7 +98,7 @@ class SipdComponent {
     /**
      * Set component wrapper from options.
      *
-     * @returns {SipdComponent}
+     * @returns {Component}
      */
     setWrapper() {
         if (!this.options.wrapper instanceof WebElement) {
@@ -114,17 +114,17 @@ class SipdComponent {
      * @param {string} name Part name
      * @param {string} selector Element xpath selector
      * @param {?number} flag Part flag
-     * @returns {SipdComponent}
+     * @returns {Component}
      */
     setPart(name, selector, flag = null) {
-        this._parts.push({name, selector, flag: flag ?? SipdComponent.OPTIONAL});
+        this._parts.push({name, selector, flag: flag ?? Component.OPTIONAL});
         return this;
     }
 
     /**
      * Reset component.
      *
-     * @returns {SipdComponent}
+     * @returns {Component}
      */
     reset() {
         this._parts = [];
@@ -158,7 +158,7 @@ class SipdComponent {
                                 if (res) {
                                     reject(err);
                                 } else {
-                                    const e = SipdOperationError.create('Session has been logged-out while setup %name%',
+                                    const e = OperationError.create('Session has been logged-out while setup %name%',
                                         {name: this.getTitle(true)});
                                     e.cause = err;
                                     reject(e);
@@ -205,12 +205,12 @@ class SipdComponent {
     queryRequired() {
         return new Promise((resolve, reject) => {
             const parts = this._parts
-                .filter(a => a.selector && a.flag === SipdComponent.REQUIRED);
+                .filter(a => a.selector && a.flag === Component.REQUIRED);
             if (parts.length) {
-                const timer = new SipdTimer({delta: 10});
+                const timer = new Timer({delta: 10});
                 const f = () => {
                     let res;
-                    const q = new Queue([...parts], part => {
+                    const q = new work.Queue([...parts], part => {
                         this.queryPart(part)
                             .then(found => {
                                 if ((Array.isArray(found) && found.length) || found) {
@@ -253,9 +253,9 @@ class SipdComponent {
     queryOptional() {
         return new Promise((resolve, reject) => {
             const parts = this._parts
-                .filter(a => a.selector && a.flag === SipdComponent.OPTIONAL);
+                .filter(a => a.selector && a.flag === Component.OPTIONAL);
             if (parts.length) {
-                const q = new Queue([...parts], part => {
+                const q = new work.Queue([...parts], part => {
                     this.queryPart(part)
                         .then(found => {
                             if (found) {
@@ -282,7 +282,7 @@ class SipdComponent {
         return new Promise((resolve, reject) => {
             if (Array.isArray(part.selector)) {
                 const res = [];
-                const q = new Queue([...part.selector], selector => {
+                const q = new work.Queue([...part.selector], selector => {
                     this._wrapper.findElements(By.xpath(selector))
                         .then(found => {
                             res.push(found.length ? found[0] : undefined);
@@ -305,7 +305,7 @@ class SipdComponent {
      * @returns {string}
      */
     get name() {
-        return SipdComponent.getName(this.constructor.name);
+        return Component.getName(this.constructor.name);
     }
 
     /**
@@ -315,11 +315,11 @@ class SipdComponent {
      * @returns {string}
      */
     static getName(name) {
-        return name.substr(13);
+        return name;
     }
 
     static get REQUIRED() { return 1 }
     static get OPTIONAL() { return 2 }
 }
 
-module.exports = SipdComponent;
+module.exports = Component;

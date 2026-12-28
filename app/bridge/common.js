@@ -22,16 +22,16 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const SipdQueue = require('../queue');
-const { SipdBridgeHandler } = require('.');
+const work = require('@ntlab/work');
+const Queue = require('../queue');
+const { BridgeHandler } = require('.');
 
 /**
- * SIPD bridge for common handling.
+ * Bridge which handles common such as captcha and saving screenshot.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridgeCommon extends SipdBridgeHandler {
+class BridgeCommon extends BridgeHandler {
 
     /**
      * Get captcha image.
@@ -41,7 +41,7 @@ class SipdBridgeCommon extends SipdBridgeHandler {
     getCaptcha() {
         return new Promise((resolve, reject) => {
             const res = {};
-            const q = new Queue([...this.bridge.getSessions()], session => {
+            const q = new work.Queue([...this.bridge.getSessions()], session => {
                 if (session.state().captcha) {
                     session.captchaImage()
                         .then(captcha => {
@@ -79,7 +79,7 @@ class SipdBridgeCommon extends SipdBridgeHandler {
      */
     saveCaptcha(dir) {
         return new Promise((resolve, reject) => {
-            const q = new Queue([...this.bridge.getSessions()], session => {
+            const q = new work.Queue([...this.bridge.getSessions()], session => {
                 if (session.state().captcha) {
                     session.works([
                         [w => session.captchaImage()],
@@ -98,14 +98,14 @@ class SipdBridgeCommon extends SipdBridgeHandler {
     /**
      * Save screenshot along with error/message and payload.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {Error|string} message Message
      * @returns {Promise<any>}
      */
     saveScreenshot(queue, message) {
         const works = [];
         const sessions = Object.values(this.bridge.sessions)
-            .filter(sess => sess.sipd.driver);
+            .filter(sess => sess.core.driver);
         for (const session of sessions) {
             works.push(
                 [m => session.captureScreen(message, queue?.data, this.bridge.options.capturedirname)],
@@ -115,4 +115,4 @@ class SipdBridgeCommon extends SipdBridgeHandler {
     }
 }
 
-module.exports = SipdBridgeCommon;
+module.exports = BridgeCommon;

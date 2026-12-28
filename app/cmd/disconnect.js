@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('.');
+const Cmd = require('.');
 const _ = require('@ntlab/ntlib/translator');
 
 /**
@@ -30,7 +30,7 @@ const _ = require('@ntlab/ntlib/translator');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdDisconnect extends SipdCmd {
+class Disconnect extends Cmd {
 
     consume(payload) {
         const { socket } = payload;
@@ -44,4 +44,4 @@ class SipdCmdDisconnect extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdDisconnect;
+module.exports = Disconnect;

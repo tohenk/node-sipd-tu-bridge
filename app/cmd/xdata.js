@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('.');
+const Cmd = require('.');
 
 /**
  * Handle bridge arbitrary data, such as roles and profile directory clean
@@ -30,7 +30,7 @@ const SipdCmd = require('.');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdXData extends SipdCmd {
+class XData extends Cmd {
 
     consume(payload) {
         const { data } = payload;
@@ -63,4 +63,4 @@ class SipdCmdXData extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdXData;
+module.exports = XData;

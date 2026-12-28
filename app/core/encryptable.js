@@ -23,7 +23,7 @@
  */
 
 const crypto = require('crypto');
-const { SipdError } = require('./error');
+const { GeneralError } = require('./error');
 const _ = require('@ntlab/ntlib/translator');
 
 /**
@@ -31,7 +31,7 @@ const _ = require('@ntlab/ntlib/translator');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdEncryptable {
+class Encryptable {
 
     /**
      * Get encryption secret key.
@@ -86,7 +86,7 @@ class SipdEncryptable {
                 decoded += decipher.final('utf8');
                 return decoded;
             } else {
-                throw SipdError.create('Encryption requires ENC_KEY environment to be set');
+                throw GeneralError.create('Encryption requires ENC_KEY environment to be set');
             }
         }
         return s;
@@ -109,4 +109,4 @@ class SipdEncryptable {
     static get ENC_DELIMITER() { return ':' }
 }
 
-module.exports = SipdEncryptable;
+module.exports = Encryptable;

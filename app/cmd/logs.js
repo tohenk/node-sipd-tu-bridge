@@ -22,14 +22,14 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('.');
+const Cmd = require('.');
 
 /**
  * Handle bridge logs.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdLogs extends SipdCmd {
+class Logs extends Cmd {
 
     consume(payload) {
         const { data } = payload;
@@ -39,4 +39,4 @@ class SipdCmdLogs extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdLogs;
+module.exports = Logs;

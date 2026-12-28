@@ -22,54 +22,58 @@
  * SOFTWARE.
  */
 
-const UrlFetch = require('@ntlab/urllib/fetch');
+const Util = require('./util');
 
 /**
- * Callback notifier.
+ * Timer check callback.
+ *
+ * @callback TimerFunction
+ * @param {Timer} t Timer object
+ * @returns {void}
+ */
+
+/**
+ * Execute callback for every second delta time.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdNotifier {
-
-    /**
-     * Notify result.
-     *
-     * @param {string} callback Callback url with optionally hash as token
-     * @param {object} data Data to sent
-     * @returns {Promise<any>}
-     */
-    static notify(callback, data) {
-        const [url, token] = this.getCallback(callback);
-        const headers = {};
-        if (token) {
-            headers.authorization = `Bearer ${token}`;
-        }
-        const notifier = new UrlFetch();
-        return notifier.fetch(url, {
-            method: 'POST',
-            headers,
-            dataType: 'application/json',
-            data: Buffer.from(JSON.stringify(data)),
-        });
+class Timer
+{
+    constructor(options) {
+        this.options = options || {};
+        this.lastTime;
+        this.startTime = new Date().getTime();
+        this.delta = this.options.delta || 5;
     }
 
     /**
-     * Get callback url along with bearer token.
+     * Check if callback should be called.
      *
-     * @param {string} callback Callback url
-     * @returns {[string, ?string]}
+     * @param {TimerFunction} callback The callback
+     * @returns {void}
      */
-    static getCallback(callback) {
-        if (typeof callback === 'string') {
-            let token;
-            if (callback.includes('#')) {
-                const p = callback.indexOf('#');
-                token = callback.substr(p + 1);
-                callback = callback.substr(0, p);
+    check(callback) {
+        this.deltaTime = Math.floor((new Date().getTime() - this.startTime) / 1000);
+        if (
+            this.deltaTime > 0 &&
+            this.deltaTime % this.delta === 0 &&
+            (this.lastTime === undefined || this.lastTime < this.deltaTime)
+        ) {
+            this.lastTime = this.deltaTime;
+            if (typeof callback === 'function') {
+                callback(this);
             }
-            return [callback, token];
         }
+    }
+
+    /**
+     * Get formatted elapsed time.
+     *
+     * @returns {string}
+     */
+    get elapsedTime() {
+        return Util.formatTime(this.deltaTime);
     }
 }
 
-module.exports = SipdNotifier;
+module.exports = Timer;

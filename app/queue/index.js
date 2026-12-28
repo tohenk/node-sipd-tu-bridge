@@ -24,33 +24,34 @@
 
 const fs = require('fs');
 const path = require('path');
-const util = require('util');
 const EventEmitter = require('events');
-const SipdNotifier = require('./notifier');
-const SipdLogger = require('./sipd/logger');
-const SipdUtil = require('./sipd/util');
+const Notifier = require('../notifier');
+const Logger = require('../core/logger');
+const Util = require('../core/util');
+const formatDate = require('@ntlab/ntlib/util').formatDate;
+const inspect = require('util').inspect;
 const debug = require('debug')('sipd:queue');
-const { SipdError, SipdOperationError, SipdRetryError, SipdCleanAndRetryError } = require('./sipd/error');
+const { GeneralError, OperationError, RetryError, CleanAndRetryError } = require('../core/error');
 const { glob } = require('glob');
 const _ = require('@ntlab/ntlib/translator');
 
 const dtag = 'queue';
 
-/** @type {SipdDequeue} */
+/** @type {Dequeue} */
 let dequeue;
 
 /**
  * Create queue.
  *
- * @callback SipdCreateQueue
+ * @callback CreateQueue
  * @param {object} data Queue data
- * @returns {[?SipdQueueResult, ?SipdQueue]}
+ * @returns {[?QueueResult, ?Queue]}
  */
 
 /**
  * Queue result object.
  *
- * @typedef {object} SipdQueueResult
+ * @typedef {object} QueueResult
  * @property {string} id Queue id
  * @property {string} type Queue type
  * @property {boolean} success Success state
@@ -63,7 +64,7 @@ let dequeue;
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdDequeue extends EventEmitter {
+class Dequeue extends EventEmitter {
 
     info = {}
 
@@ -73,21 +74,21 @@ class SipdDequeue extends EventEmitter {
     constructor() {
         super();
         this.time = new Date();
-        /** @type {SipdQueueArray} */
-        this.queues = SipdQueueArray.create({
+        /** @type {QueueArray} */
+        this.queues = QueueArray.create({
             callback: () => this.processQueue(),
             check: () => this.consumers,
         });
-        /** @type {SipdQueueArray} */
-        this.processing = SipdQueueArray.create({
+        /** @type {QueueArray} */
+        this.processing = QueueArray.create({
             monitor: true,
             callback: () => this.processTimedout(),
         });
-        /** @type {SipdQueueArray} */
-        this.completes = SipdQueueArray.create();
+        /** @type {QueueArray} */
+        this.completes = QueueArray.create();
         this.timeout = 5 * 6e4;
         this.retry = 3;
-        /** @type {SipdCreateQueue} */
+        /** @type {CreateQueue} */
         this.createQueue;
         /** @type {string} */
         this.queueDir = path.join(process.cwd(), 'queue');
@@ -96,11 +97,11 @@ class SipdDequeue extends EventEmitter {
     /**
      * Set queue consumer.
      *
-     * @param {SipdConsumer|SipdConsumer[]} consumer Consumer
+     * @param {Consumer|Consumer[]} consumer Consumer
      * @returns {this}
      */
     setConsumer(consumer) {
-        /** @type {SipdConsumer[]} */
+        /** @type {Consumer[]} */
         this.consumers = Array.isArray(consumer) ? consumer.sort((a, b) => a.priority - b.priority) : [consumer];
         for (consumer of this.consumers) {
             consumer
@@ -172,10 +173,10 @@ class SipdDequeue extends EventEmitter {
     /**
      * Check queue for timeout.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      */
     checkTimeout(queue) {
-        if (queue && queue.status === SipdQueue.STATUS_PROCESSING) {
+        if (queue && queue.status === Queue.STATUS_PROCESSING) {
             // Queue has been processed but not started yet, just leave
             if (queue.started === null) {
                 return;
@@ -185,8 +186,8 @@ class SipdDequeue extends EventEmitter {
             const timeout = queue.data && queue.data.timeout !== undefined ?
                 queue.data.timeout : this.timeout;
             if (timeout > 0 && d > timeout) {
-                queue.setStatus(SipdQueue.STATUS_TIMED_OUT);
-                queue.setResult(_('Process timed out after %duration%', {duration: SipdUtil.formatTime(d / 1000)}));
+                queue.setStatus(Queue.STATUS_TIMED_OUT);
+                queue.setResult(_('Process timed out after %duration%', {duration: Util.formatTime(d / 1000)}));
                 if (typeof queue.ontimeout === 'function') {
                     queue.ontimeout()
                         .then(() => this.endQueue(queue))
@@ -202,34 +203,34 @@ class SipdDequeue extends EventEmitter {
      * Create new queue.
      *
      * @param {object} data Queue data
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     createNewQueue(data) {
         let queue;
         switch (data.type) {
-            case SipdQueue.QUEUE_SPP:
-                queue = SipdQueue.createSppQueue(data.data, data.callback);
+            case Queue.QUEUE_SPP:
+                queue = Queue.createSppQueue(data.data, data.callback);
                 break;
-            case SipdQueue.QUEUE_SPP_QUERY:
-                queue = SipdQueue.createSppQueryQueue(data.data, data.callback);
+            case Queue.QUEUE_SPP_QUERY:
+                queue = Queue.createSppQueryQueue(data.data, data.callback);
                 break;
-            case SipdQueue.QUEUE_LPJ:
-                queue = SipdQueue.createLpjQueue(data.data, data.callback);
+            case Queue.QUEUE_LPJ:
+                queue = Queue.createLpjQueue(data.data, data.callback);
                 break;
-            case SipdQueue.QUEUE_LPJ_QUERY:
-                queue = SipdQueue.createLpjQueryQueue(data.data, data.callback);
+            case Queue.QUEUE_LPJ_QUERY:
+                queue = Queue.createLpjQueryQueue(data.data, data.callback);
                 break;
-            case SipdQueue.QUEUE_LPJ_LIST:
-                queue = SipdQueue.createLpjListQueue(data.data, data.callback);
+            case Queue.QUEUE_LPJ_LIST:
+                queue = Queue.createLpjListQueue(data.data, data.callback);
                 break;
-            case SipdQueue.QUEUE_REKANAN:
-                queue = SipdQueue.createRekananQueue(data.data, data.callback);
+            case Queue.QUEUE_REKANAN:
+                queue = Queue.createRekananQueue(data.data, data.callback);
                 break;
-            case SipdQueue.QUEUE_CAPTCHA:
-                queue = SipdQueue.createCaptchaQueue(data.data);
+            case Queue.QUEUE_CAPTCHA:
+                queue = Queue.createCaptchaQueue(data.data);
                 break;
-            case SipdQueue.QUEUE_CLEAN:
-                queue = SipdQueue.createCleanQueue(data.data);
+            case Queue.QUEUE_CLEAN:
+                queue = Queue.createCleanQueue(data.data);
                 break;
         }
         if (queue) {
@@ -254,8 +255,8 @@ class SipdDequeue extends EventEmitter {
     /**
      * Consume queue by moving from queue to processing.
      *
-     * @param {SipdQueue} queue Queue
-     * @param {SipdConsumer[]} consumers Consumers
+     * @param {Queue} queue Queue
+     * @param {Consumer[]} consumers Consumers
      * @returns {boolean}
      */
     consumeQueue(queue, consumers) {
@@ -274,7 +275,7 @@ class SipdDequeue extends EventEmitter {
     /**
      * End queue processing.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      */
     endQueue(queue) {
         this.processing.move(queue, this.completes);
@@ -300,15 +301,15 @@ class SipdDequeue extends EventEmitter {
     /**
      * Add queue to process.
      *
-     * @param {SipdQueue} queue Queue
-     * @returns {SipdQueueResult}
+     * @param {Queue} queue Queue
+     * @returns {QueueResult}
      */
     add(queue) {
         let success = false, message;
         if (!queue.id) {
-            queue.setId(SipdUtil.genId());
+            queue.setId(Util.genId());
         }
-        if (SipdQueue.hasPendingQueue(queue)) {
+        if (Queue.hasPendingQueue(queue)) {
             message = _('Queue %queue% is already exist or being processed', {queue: queue.toString()});
         } else {
             success = true;
@@ -327,7 +328,7 @@ class SipdDequeue extends EventEmitter {
     /**
      * Get next unprocessed queue.
      *
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     getNext() {
         return this.queues.length ? this.queues[0] : null;
@@ -336,7 +337,7 @@ class SipdDequeue extends EventEmitter {
     /**
      * Get last processed queue.
      *
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     getLast() {
         return this.last;
@@ -345,11 +346,11 @@ class SipdDequeue extends EventEmitter {
     /**
      * Set last processed queue, ignoring callback.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {this}
      */
     setLastQueue(queue) {
-        if (queue.type !== SipdQueue.QUEUE_CALLBACK) {
+        if (queue.type !== Queue.QUEUE_CALLBACK) {
             this.last = queue;
         }
         return this;
@@ -383,7 +384,7 @@ class SipdDequeue extends EventEmitter {
      * @returns {object[]}
      */
     getLogs(flags = 0) {
-        return SipdQueueArray.from(this)
+        return QueueArray.from(this)
             .select(flags)
             .toLog(flags);
     }
@@ -394,7 +395,7 @@ class SipdDequeue extends EventEmitter {
      * @returns {boolean}
      */
     saveLogs() {
-        return SipdQueueArray.from(this)
+        return QueueArray.from(this)
             .saveLog(this.queueDir);
     }
 
@@ -406,13 +407,13 @@ class SipdDequeue extends EventEmitter {
      */
     async loadLogs(callback = null) {
         if (fs.existsSync(this.queueDir)) {
-            const dt = SipdUtil.dateSerial(new Date());
+            const dt = Util.dateSerial(new Date());
             const files = (await glob(path.join(this.queueDir, '*.log'), {
                     stat: true,
                     withFileTypes: true,
                     windowsPathsNoEscape: true,
                 }))
-                .filter(a => SipdUtil.dateSerial(a.mtime) == dt)
+                .filter(a => Util.dateSerial(a.mtime) == dt)
                 .sort((a, b) => a.mtime?.getTime() - b.mtime?.getTime());
             for (const file of files) {
                 try {
@@ -421,8 +422,8 @@ class SipdDequeue extends EventEmitter {
                     if (Array.isArray(logs)) {
                         const ids = this.completes.map(a => a.id);
                         this.completes.push(...logs
-                            .map(a => SipdQueue.fromLog(a))
-                            .filter(a => !ids.includes(a.id) && SipdUtil.dateSerial(a.getTime()) == dt));
+                            .map(a => Queue.fromLog(a))
+                            .filter(a => !ids.includes(a.id) && Util.dateSerial(a.getTime()) == dt));
                     }
                 } catch (err) {
                 }
@@ -492,7 +493,7 @@ class SipdDequeue extends EventEmitter {
             scheduled.setMilliseconds(0);
             const delta = scheduled.getTime() - new Date().getTime();
             setTimeout(() => {
-                const queues = SipdQueueArray.from(this, SipdQueue.STATUS_DONE)
+                const queues = QueueArray.from(this, Queue.STATUS_DONE)
                     .select(scheduled);
                 queues.saveLog(this.queueDir);
                 for (const queue of queues) {
@@ -532,7 +533,7 @@ class SipdDequeue extends EventEmitter {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdConsumer extends EventEmitter {
+class Consumer extends EventEmitter {
 
     /**
      * Constructor.
@@ -545,7 +546,7 @@ class SipdConsumer extends EventEmitter {
         this.priority = priority;
         /** @type {string|string[]|null} */
         this.accepts;
-        /** @type {?SipdQueue} */
+        /** @type {?Queue} */
         this.queue;
         this.initialize();
     }
@@ -559,11 +560,11 @@ class SipdConsumer extends EventEmitter {
     /**
      * Is queue accepted?
      *
-     * @param {SipdQueue} queue The queue
+     * @param {Queue} queue The queue
      * @returns {boolean}
      */
     canAccept(queue) {
-        if (SipdQueue.hasPendingQueue({type: SipdQueue.QUEUE_CLEAN, info: null})) {
+        if (Queue.hasPendingQueue({type: Queue.QUEUE_CLEAN, info: null})) {
             return false;
         }
         return true;
@@ -572,7 +573,7 @@ class SipdConsumer extends EventEmitter {
     /**
      * Is consumer can accept queue?
      *
-     * @param {SipdQueue} queue The queue
+     * @param {Queue} queue The queue
      * @returns {boolean}
      */
     isAccepted(queue) {
@@ -595,7 +596,7 @@ class SipdConsumer extends EventEmitter {
     /**
      * Check if consumer can handle queue as handled by other consumer?
      *
-     * @param {SipdConsumer} consumer Referenced consumer
+     * @param {Consumer} consumer Referenced consumer
      * @returns {boolean}
      */
     isSimilar(consumer) {
@@ -619,7 +620,7 @@ class SipdConsumer extends EventEmitter {
     /**
      * Consume queue.
      *
-     * @param {SipdQueue} queue The queue
+     * @param {Queue} queue The queue
      */
     consume(queue) {
         const success = res => {
@@ -646,8 +647,8 @@ class SipdConsumer extends EventEmitter {
                     delete queue.started;
                 }
                 queue.retryCount = (queue.retryCount !== undefined ? queue.retryCount : 0) + 1;
-                if (err instanceof SipdRetryError && queue.retry && queue.retryCount <= queue.maxretry) {
-                    SipdLogger.activity(dtag)(_('Retrying %queue% (%count%)...',
+                if (err instanceof RetryError && queue.retry && queue.retryCount <= queue.maxretry) {
+                    Logger.activity(dtag)(_('Retrying %queue% (%count%)...',
                         {queue: queue.toString(), count: queue.retryCount}));
                     if (typeof queue.onretry === 'function') {
                         queue.onretry()
@@ -660,7 +661,7 @@ class SipdConsumer extends EventEmitter {
                     fail(err);
                 }
             }
-            if (err instanceof SipdCleanAndRetryError && queue.bridge && queue.bridge.session) {
+            if (err instanceof CleanAndRetryError && queue.bridge && queue.bridge.session) {
                 const profileDir = queue.bridge.session.sipd.getProfileDir();
                 if (fs.existsSync(profileDir)) {
                     this.cleanSubDir(profileDir, f);
@@ -681,7 +682,7 @@ class SipdConsumer extends EventEmitter {
                     .catch(err => retry(err));
             }
             catch (err) {
-                SipdLogger.activity(dtag)(_('Got an error while processing queue: %err%', {err}));
+                Logger.activity(dtag)(_('Got an error while processing queue: %err%', {err}));
             }
         }
         queue.consumer = this;
@@ -706,9 +707,9 @@ class SipdConsumer extends EventEmitter {
                     }
                 }
                 if (entries.length) {
-                    SipdLogger.activity(dtag)(_('Cleaned directory %dir%...', {dir}));
+                    Logger.activity(dtag)(_('Cleaned directory %dir%...', {dir}));
                 } else {
-                    SipdLogger.activity(dtag)(_('Skip cleaning empty directory %dir%...', {dir}));
+                    Logger.activity(dtag)(_('Skip cleaning empty directory %dir%...', {dir}));
                 }
                 if (typeof callback === 'function') {
                     callback(entries);
@@ -725,24 +726,24 @@ class SipdConsumer extends EventEmitter {
 }
 
 /**
- * SIPD bridge queue consumer.
+ * Bridge queue consumer.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridgeConsumer extends SipdConsumer {
+class BridgeConsumer extends Consumer {
 
     /**
      * Constructor.
      *
-     * @param {import('./bridge').SipdBridge} bridge Bridge
+     * @param {import('../bridge').Bridge} bridge Bridge
      * @param {number} priority Priority
      */
     constructor(bridge, priority) {
         super(priority);
-        /** @type {import('./bridge').SipdBridge} */
+        /** @type {import('../bridge').Bridge} */
         this.bridge = bridge;
         this.on('pre-queue', queue => {
-            SipdLogger.activity(dtag)(_('%bridge% is handling queue %queue%',
+            Logger.activity(dtag)(_('%bridge% is handling queue %queue%',
                 {bridge: this.bridge.name, queue: queue.toString()}));
         });
     }
@@ -752,20 +753,20 @@ class SipdBridgeConsumer extends SipdConsumer {
      */
     initialize() {
         this.accepts = [
-            SipdQueue.QUEUE_SPP,
-            SipdQueue.QUEUE_SPP_QUERY,
-            SipdQueue.QUEUE_LPJ,
-            SipdQueue.QUEUE_LPJ_QUERY,
-            SipdQueue.QUEUE_LPJ_LIST,
-            SipdQueue.QUEUE_REKANAN,
-            SipdQueue.QUEUE_CAPTCHA,
+            Queue.QUEUE_SPP,
+            Queue.QUEUE_SPP_QUERY,
+            Queue.QUEUE_LPJ,
+            Queue.QUEUE_LPJ_QUERY,
+            Queue.QUEUE_LPJ_LIST,
+            Queue.QUEUE_REKANAN,
+            Queue.QUEUE_CAPTCHA,
         ];
     }
 
     /**
      * Is queue accepted?
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {boolean}
      */
     canAccept(queue) {
@@ -816,7 +817,7 @@ class SipdBridgeConsumer extends SipdConsumer {
     /**
      * Consume queue for processing.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     doConsume(queue) {
@@ -828,24 +829,24 @@ class SipdBridgeConsumer extends SipdConsumer {
         queue.onlock = () => {
             if (!queue.started) {
                 queue.started = new Date();
-                SipdLogger.activity(dtag)(_('Queue %queue% is marked as started',
+                Logger.activity(dtag)(_('Queue %queue% is marked as started',
                     {queue: queue.toString()}));
             }
         }
         switch (queue.type) {
-            case SipdQueue.QUEUE_SPP:
+            case Queue.QUEUE_SPP:
                 return this.bridge.createSpp(queue);
-            case SipdQueue.QUEUE_SPP_QUERY:
+            case Queue.QUEUE_SPP_QUERY:
                 return this.bridge.querySpp(queue);
-            case SipdQueue.QUEUE_LPJ:
+            case Queue.QUEUE_LPJ:
                 return this.bridge.createLpj(queue);
-            case SipdQueue.QUEUE_LPJ_QUERY:
+            case Queue.QUEUE_LPJ_QUERY:
                 return this.bridge.queryLpj(queue);
-            case SipdQueue.QUEUE_LPJ_LIST:
+            case Queue.QUEUE_LPJ_LIST:
                 return this.bridge.listLpj(queue);
-            case SipdQueue.QUEUE_REKANAN:
+            case Queue.QUEUE_REKANAN:
                 return this.bridge.queryRekanan(queue);
-            case SipdQueue.QUEUE_CAPTCHA:
+            case Queue.QUEUE_CAPTCHA:
                 return this.bridge.fetchCaptcha(queue);
         }
     }
@@ -856,23 +857,23 @@ class SipdBridgeConsumer extends SipdConsumer {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCallbackConsumer extends SipdConsumer {
+class CallbackConsumer extends Consumer {
 
     /**
      * @inheritdoc
      */
     initialize() {
-        this.accepts = SipdQueue.QUEUE_CALLBACK;
+        this.accepts = Queue.QUEUE_CALLBACK;
     }
 
     /**
      * Consume queue for processing.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     doConsume(queue) {
-        return SipdNotifier.notify(queue.callback, queue.data);
+        return Notifier.notify(queue.callback, queue.data);
     }
 }
 
@@ -881,19 +882,19 @@ class SipdCallbackConsumer extends SipdConsumer {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCleanerConsumer extends SipdConsumer {
+class CleanerConsumer extends Consumer {
 
     /**
      * @inheritdoc
      */
     initialize() {
-        this.accepts = SipdQueue.QUEUE_CLEAN;
+        this.accepts = Queue.QUEUE_CLEAN;
     }
 
     /**
      * Consume queue for processing.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<boolean>}
      */
     doConsume(queue) {
@@ -912,7 +913,7 @@ class SipdCleanerConsumer extends SipdConsumer {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBlackholeConsumer extends SipdConsumer {
+class BlackholeConsumer extends Consumer {
 
     /**
      * @inheritdoc
@@ -924,11 +925,11 @@ class SipdBlackholeConsumer extends SipdConsumer {
     /**
      * Consume queue for processing.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     doConsume(queue) {
-        return Promise.reject(SipdOperationError.create('ignored'));
+        return Promise.reject(OperationError.create('ignored'));
     }
 }
 
@@ -937,13 +938,13 @@ class SipdBlackholeConsumer extends SipdConsumer {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueue {
+class Queue {
 
     /**
      * Constructor.
      */
     constructor() {
-        /** @type {?SipdConsumer} */
+        /** @type {?Consumer} */
         this.consumer;
         /** @type {?string} */
         this.info;
@@ -956,7 +957,7 @@ class SipdQueue {
         /** @type {?number} */
         this.maxretry;
         /** @type {string} */
-        this.status = SipdQueue.STATUS_NEW;
+        this.status = Queue.STATUS_NEW;
     }
 
     /**
@@ -1012,7 +1013,7 @@ class SipdQueue {
     setStatus(status) {
         if (this.status !== status) {
             this.status = status;
-            SipdLogger.activity(dtag)(_('Queue %queue% %status%',
+            Logger.activity(dtag)(_('Queue %queue% %status%',
                 {queue: this.toString(), status: _(this.getStatusText())}));
         }
         return this;
@@ -1027,8 +1028,8 @@ class SipdQueue {
     setResult(result) {
         if (this.result !== result) {
             this.result = result;
-            SipdLogger.activity(dtag)(_('Queue %queue% result: %result%',
-                {queue: this.toString(), result: SipdUtil.toStr(result)}));
+            Logger.activity(dtag)(_('Queue %queue% result: %result%',
+                {queue: this.toString(), result: Util.toStr(result)}));
         }
         return this;
     }
@@ -1194,7 +1195,7 @@ class SipdQueue {
      */
     start() {
         this.setTime();
-        this.setStatus(SipdQueue.STATUS_PROCESSING);
+        this.setStatus(Queue.STATUS_PROCESSING);
     }
 
     /**
@@ -1203,7 +1204,7 @@ class SipdQueue {
      * @param {any} result Result
      */
     done(result) {
-        this.setStatus(SipdQueue.STATUS_DONE);
+        this.setStatus(Queue.STATUS_DONE);
         this.setResult(result);
     }
 
@@ -1213,7 +1214,7 @@ class SipdQueue {
      * @param {any} error Error
      */
     error(error) {
-        this.setStatus(SipdQueue.STATUS_ERROR);
+        this.setStatus(Queue.STATUS_ERROR);
         this.setResult(error);
     }
 
@@ -1224,10 +1225,10 @@ class SipdQueue {
      */
     finished() {
         return [
-            SipdQueue.STATUS_DONE,
-            SipdQueue.STATUS_ERROR,
-            SipdQueue.STATUS_TIMED_OUT,
-            SipdQueue.STATUS_SKIPPED,
+            Queue.STATUS_DONE,
+            Queue.STATUS_ERROR,
+            Queue.STATUS_TIMED_OUT,
+            Queue.STATUS_SKIPPED,
         ].indexOf(this.status) >= 0;
     }
 
@@ -1249,7 +1250,7 @@ class SipdQueue {
         res.status = this.status;
         if (this.result) {
             res.result = this.result instanceof Error ? this.result.toString() :
-                (!raw && (Array.isArray(this.result) || typeof this.result === 'object') ? util.inspect(this.result) : this.result);
+                (!raw && (Array.isArray(this.result) || typeof this.result === 'object') ? inspect(this.result) : this.result);
         }
         return res;
     }
@@ -1261,8 +1262,8 @@ class SipdQueue {
      */
     getInfo() {
         let info = this.info;
-        if (!info && this.type === SipdQueue.QUEUE_CALLBACK) {
-            [info] = SipdNotifier.getCallback(this.callback);
+        if (!info && this.type === Queue.QUEUE_CALLBACK) {
+            [info] = Notifier.getCallback(this.callback);
         }
         return info;
     }
@@ -1278,7 +1279,7 @@ class SipdQueue {
             if (dest) {
                 let queue;
                 if (dest.match(/^(http(s)?:\/\/)/)) {
-                    queue = SipdQueue.createCallbackQueue(result, dest);
+                    queue = Queue.createCallbackQueue(result, dest);
                 } else {
                     if (!fs.existsSync(dest)) {
                         fs.mkdirSync(dest, {recursive: true});
@@ -1291,7 +1292,7 @@ class SipdQueue {
                     }
                 }
                 if (queue) {
-                    SipdQueue.addQueue(queue);
+                    Queue.addQueue(queue);
                 }
             } else if (this.callback || this.outdir) {
                 this.sendResult(result, this.callback || this.outdir);
@@ -1303,7 +1304,7 @@ class SipdQueue {
     /**
      * Compare queue for sorting.
      *
-     * @param {SipdQueue} queue Queue to compare
+     * @param {Queue} queue Queue to compare
      * @returns {number}
      */
     cmp(queue) {
@@ -1329,7 +1330,7 @@ class SipdQueue {
      * @returns {boolean}
      */
     isFlagged(flag) {
-        return SipdQueue.hasFlag(this.type, flag);
+        return Queue.hasFlag(this.type, flag);
     }
 
     /**
@@ -1338,7 +1339,7 @@ class SipdQueue {
      * @returns {boolean}
      */
     isSaveable() {
-        return this.isFlagged('e') && [SipdQueue.STATUS_NEW].includes(this.status) && !this.isSaved;
+        return this.isFlagged('e') && [Queue.STATUS_NEW].includes(this.status) && !this.isSaved;
     }
 
     /**
@@ -1347,7 +1348,7 @@ class SipdQueue {
      * @returns {boolean}
      */
     isLoggable() {
-        return this.isFlagged('e') && ![SipdQueue.STATUS_NEW, SipdQueue.STATUS_PROCESSING].includes(this.status) && !this.isSaved;
+        return this.isFlagged('e') && ![Queue.STATUS_NEW, Queue.STATUS_PROCESSING].includes(this.status) && !this.isSaved;
     }
 
     /**
@@ -1364,8 +1365,7 @@ class SipdQueue {
      * @returns {string}
      */
     get filename() {
-        const Util = require('@ntlab/ntlib/util');
-        return `${this.type}-${Util.formatDate(new Date(), 'yyyyMMddHHmmsszzz')}`;
+        return `${this.type}-${formatDate(new Date(), 'yyyyMMddHHmmsszzz')}`;
     }
 
     /**
@@ -1374,7 +1374,7 @@ class SipdQueue {
      * @param {string} type Queue type
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static create(type, data, callback = null) {
         const queue = new this();
@@ -1390,7 +1390,7 @@ class SipdQueue {
      * Create queue with its data maps.
      *
      * @param {object} maps Data maps
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createWithMap(maps) {
         const queue = new this();
@@ -1403,10 +1403,10 @@ class SipdQueue {
      *
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createSppQueue(data, callback = null) {
-        return this.create(SipdQueue.QUEUE_SPP, data, callback);
+        return this.create(Queue.QUEUE_SPP, data, callback);
     }
 
     /**
@@ -1414,10 +1414,10 @@ class SipdQueue {
      *
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createSppQueryQueue(data, callback = null) {
-        return this.create(SipdQueue.QUEUE_SPP_QUERY, data, callback);
+        return this.create(Queue.QUEUE_SPP_QUERY, data, callback);
     }
 
     /**
@@ -1425,10 +1425,10 @@ class SipdQueue {
      *
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createLpjQueue(data, callback = null) {
-        return this.create(SipdQueue.QUEUE_LPJ, data, callback);
+        return this.create(Queue.QUEUE_LPJ, data, callback);
     }
 
     /**
@@ -1436,10 +1436,10 @@ class SipdQueue {
      *
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createLpjQueryQueue(data, callback = null) {
-        return this.create(SipdQueue.QUEUE_LPJ_QUERY, data, callback);
+        return this.create(Queue.QUEUE_LPJ_QUERY, data, callback);
     }
 
     /**
@@ -1447,10 +1447,10 @@ class SipdQueue {
      *
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createLpjListQueue(data, callback = null) {
-        return this.create(SipdQueue.QUEUE_LPJ_LIST, data, callback);
+        return this.create(Queue.QUEUE_LPJ_LIST, data, callback);
     }
 
     /**
@@ -1458,10 +1458,10 @@ class SipdQueue {
      *
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createRekananQueue(data, callback = null) {
-        return this.create(SipdQueue.QUEUE_REKANAN, data, callback);
+        return this.create(Queue.QUEUE_REKANAN, data, callback);
     }
 
     /**
@@ -1469,40 +1469,40 @@ class SipdQueue {
      *
      * @param {object} data Queue data
      * @param {string} callback Queue callback
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createCallbackQueue(data, callback = null) {
-        return this.create(SipdQueue.QUEUE_CALLBACK, data, callback);
+        return this.create(Queue.QUEUE_CALLBACK, data, callback);
     }
 
     /**
      * Create CAPTCHA queue.
      *
      * @param {object} data Queue data
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createCaptchaQueue(data) {
-        return this.create(SipdQueue.QUEUE_CAPTCHA, data);
+        return this.create(Queue.QUEUE_CAPTCHA, data);
     }
 
     /**
      * Create CLEAN queue.
      *
      * @param {object} data Queue data
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static createCleanQueue(data) {
-        return this.create(SipdQueue.QUEUE_CLEAN, data);
+        return this.create(Queue.QUEUE_CLEAN, data);
     }
 
     /**
      * Create dequeuer.
      *
-     * @returns {SipdDequeue}
+     * @returns {Dequeue}
      */
     static createDequeuer() {
         if (!dequeue) {
-            dequeue = new SipdDequeue();
+            dequeue = new Dequeue();
         }
         return dequeue;
     }
@@ -1510,12 +1510,12 @@ class SipdQueue {
     /**
      * Add queue.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {object}
      */
     static addQueue(queue) {
         if (!dequeue) {
-            throw SipdError.create('No dequeue instance has been created');
+            throw GeneralError.create('No dequeue instance has been created');
         }
         return dequeue.add(queue);
     }
@@ -1523,7 +1523,7 @@ class SipdQueue {
     /**
      * Is same queue has pending processing?
      *
-     * @param {SipdQueue|object} queue Queue
+     * @param {Queue|object} queue Queue
      * @returns 
      */
     static hasPendingQueue(queue) {
@@ -1565,7 +1565,7 @@ class SipdQueue {
      * Create queue from queue log data.
      *
      * @param {object} log Queue logged data
-     * @returns {SipdQueue}
+     * @returns {Queue}
      */
     static fromLog(log) {
         const res = new this();
@@ -1619,23 +1619,23 @@ class SipdQueue {
     static get LOG_AS_LOG() { return 2 }
     static get LOG_AS_QUEUE() { return 4 }
 
-    static get DEQUEUE() { return SipdDequeue }
-    static get CONSUMERS() { return {SipdBridgeConsumer, SipdCallbackConsumer, SipdCleanerConsumer, SipdBlackholeConsumer} }
+    static get DEQUEUE() { return Dequeue }
+    static get CONSUMERS() { return {BridgeConsumer, CallbackConsumer, CleanerConsumer, BlackholeConsumer} }
 }
 
 /**
  * Store queue in array.
  *
- * @extends {Array<SipdQueue>}
+ * @extends {Array<Queue>}
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueueArray extends Array {
+class QueueArray extends Array {
 
     /**
      * Add queue.
      *
-     * @param {SipdQueue} queue Queue
-     * @returns {SipdQueueArray}
+     * @param {Queue} queue Queue
+     * @returns {QueueArray}
      */
     add(queue) {
         this.push(queue);
@@ -1646,8 +1646,8 @@ class SipdQueueArray extends Array {
     /**
      * Move queue between array.
      *
-     * @param {SipdQueue} queue Queue
-     * @param {SipdQueueArray} destination Destination array
+     * @param {Queue} queue Queue
+     * @param {QueueArray} destination Destination array
      * @returns {boolean}
      */
     move(queue, destination) {
@@ -1682,7 +1682,7 @@ class SipdQueueArray extends Array {
      *
      * @param {number} flags Flags
      * @param {number|Date} maxtime Include only queue time before max time
-     * @returns {SipdQueueArray}
+     * @returns {QueueArray}
      */
     select(flags = null, maxtime = null) {
         if (flags instanceof Date) {
@@ -1690,17 +1690,17 @@ class SipdQueueArray extends Array {
             flags = 0;
         }
         flags = flags || 0;
-        /** @type {SipdQueueArray} */
+        /** @type {QueueArray} */
         const res = new this.constructor();
         const copies = this
             .filter(a => {
                 if (maxtime && (!a.time || a.time >= maxtime)) {
                     return false;
                 }
-                if ((flags & SipdQueue.LOG_AS_LOG) === SipdQueue.LOG_AS_LOG && !a.isLoggable()) {
+                if ((flags & Queue.LOG_AS_LOG) === Queue.LOG_AS_LOG && !a.isLoggable()) {
                     return false;
                 }
-                if ((flags & SipdQueue.LOG_AS_QUEUE) === SipdQueue.LOG_AS_QUEUE && !a.isSaveable()) {
+                if ((flags & Queue.LOG_AS_QUEUE) === Queue.LOG_AS_QUEUE && !a.isSaveable()) {
                     return false;
                 }
                 return true;
@@ -1719,7 +1719,7 @@ class SipdQueueArray extends Array {
      */
     toLog(flags = 0) {
         return this
-            .map(a => a.getLog((flags & SipdQueue.LOG_RAW) === SipdQueue.LOG_RAW));
+            .map(a => a.getLog((flags & Queue.LOG_RAW) === Queue.LOG_RAW));
     }
 
     /**
@@ -1730,8 +1730,8 @@ class SipdQueueArray extends Array {
      */
     saveLog(dir) {
         const logs = this
-            .select(SipdQueue.LOG_AS_LOG)
-            .toLog(SipdQueue.LOG_RAW);
+            .select(Queue.LOG_AS_LOG)
+            .toLog(Queue.LOG_RAW);
         if (logs.length) {
             if (!fs.existsSync(dir)) {
                 fs.mkdirSync(dir, {recursive: true});
@@ -1755,7 +1755,7 @@ class SipdQueueArray extends Array {
      * @param {object} options Options
      * @param {Function} options.callback Callback function
      * @param {Function} options.check Check function
-     * @returns {SipdQueueArray}
+     * @returns {QueueArray}
      */
     static create(options = {}) {
         const res = new this();
@@ -1774,22 +1774,22 @@ class SipdQueueArray extends Array {
     /**
      * Collect queues.
      *
-     * @param {SipdDequeue} source Queue source
+     * @param {Dequeue} source Queue source
      * @param {string|string[]} status Queue status
-     * @returns {SipdQueueArray}
+     * @returns {QueueArray}
      */
     static from(source = null, status = null) {
-        source = source instanceof SipdDequeue ? source : dequeue;
+        source = source instanceof Dequeue ? source : dequeue;
         status = Array.isArray(status) ? status : (status ? [status] : []);
         const res = new this();
         res.push(
-            ...(status.length === 0 || status.includes(SipdQueue.STATUS_DONE) ? source.completes : []),
-            ...(status.length === 0 || status.includes(SipdQueue.STATUS_PROCESSING) ? source.processing : []),
-            ...(status.length === 0 || status.includes(SipdQueue.STATUS_NEW) ? source.queues : []),
+            ...(status.length === 0 || status.includes(Queue.STATUS_DONE) ? source.completes : []),
+            ...(status.length === 0 || status.includes(Queue.STATUS_PROCESSING) ? source.processing : []),
+            ...(status.length === 0 || status.includes(Queue.STATUS_NEW) ? source.queues : []),
         );
         return res
             .sort((a, b) => a.cmp(b));
     }
 }
 
-module.exports = SipdQueue;
+module.exports = Queue;

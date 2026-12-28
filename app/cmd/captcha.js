@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('.');
+const Cmd = require('.');
 const _ = require('@ntlab/ntlib/translator');
 
 /**
@@ -30,7 +30,7 @@ const _ = require('@ntlab/ntlib/translator');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdCaptcha extends SipdCmd {
+class Captcha extends Cmd {
 
     consume(payload) {
         const { data } = payload;
@@ -67,4 +67,4 @@ class SipdCmdCaptcha extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdCaptcha;
+module.exports = Captcha;

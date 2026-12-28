@@ -22,18 +22,18 @@
  * SOFTWARE.
  */
 
-const { SipdReader, SipdReaderBase } = require('.');
+const { Reader, ReaderBase } = require('.');
 
 /**
  * Reads page and extract data information within.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdTbpReader extends SipdReader {
+class TbpReader extends Reader {
 
     initialize() {
-        this.addReader('keyvalue', SipdTbpReader.KEY, {
-            readAs: SipdReaderBase.AS_VALUES,
+        this.addReader('keyvalue', TbpReader.KEY, {
+            readAs: ReaderBase.AS_VALUES,
             rowSelector: './/table[1]/tbody/tr[1]/td/div',
             keySelector: './/div[@class="col-span-2"]/p',
             valueSelector: './/div[@class="col-span-10"]/div/p[2]',
@@ -49,16 +49,16 @@ class SipdTbpReader extends SipdReader {
                 URAIAN: {label: 'Untuk Keperluan'},
             }
         });
-        this.addReader('value', SipdTbpReader.KEY, {
-            readAs: SipdReaderBase.AS_VALUES,
+        this.addReader('value', TbpReader.KEY, {
+            readAs: ReaderBase.AS_VALUES,
             name: 'Sub Kegiatan',
             selector: './/table[1]/tbody/tr[5]/td',
             normalize: {
                 KEG: {label: 'Sub Kegiatan', normalizer: 'nr'},
             }
         });
-        this.addReader('table', SipdTbpReader.KEY, {
-            readAs: SipdReaderBase.AS_VALUES,
+        this.addReader('table', TbpReader.KEY, {
+            readAs: ReaderBase.AS_VALUES,
             headerSelector: 'tbody/tr[3]',
             dataSelector: 'tbody/tr[8]',
             normalize: {
@@ -67,8 +67,8 @@ class SipdTbpReader extends SipdReader {
                 AFEKTASI: {label: 'Jumlah', normalizer: 'nom'},
             }
         });
-        this.addReader('table', `${SipdTbpReader.KEY}.PAJAK`, {
-            readAs: SipdReaderBase.AS_COLLECTION,
+        this.addReader('table', `${TbpReader.KEY}.PAJAK`, {
+            readAs: ReaderBase.AS_COLLECTION,
             headerSelector: 'tbody/tr[12]',
             dataSelector: 'tbody/tr[13]',
             valueSelector: 'th',
@@ -83,4 +83,4 @@ class SipdTbpReader extends SipdReader {
     static get KEY() { return 'trx' }
 }
 
-module.exports = SipdTbpReader;
+module.exports = TbpReader;

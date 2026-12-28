@@ -22,15 +22,15 @@
  * SOFTWARE.
  */
 
-const { SipdQueryBase } = require('.');
-const SipdUtil = require('../../sipd/util');
+const { QueryBase } = require('.');
+const Util = require('../../core/util');
 
 /**
  * Handles TBP data paging.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQueryTbp extends SipdQueryBase {
+class QueryTbp extends QueryBase {
 
     doSetup() {
         this.id = 'TBP';
@@ -40,15 +40,15 @@ class SipdQueryTbp extends SipdQueryBase {
 
     doInitialize() {
         const no = this.data.getMappedData('info.tbp');
-        const tgl = SipdUtil.getDate(this.data.getMappedData('npd.npd:TGL'));
+        const tgl = Util.getDate(this.data.getMappedData('npd.npd:TGL'));
         const nominal = this.data.getMappedData('npd.npd:NOMINAL');
-        const untuk = SipdUtil.getSafeStr(this.data.getMappedData('npd.npd:UNTUK'));
+        const untuk = Util.getSafeStr(this.data.getMappedData('npd.npd:UNTUK'));
         if (no) {
             this.placeholder = 'no';
             this.filter = [no];
         } else {
             this.placeholder = 'untuk';
-            this.filter = [() => SipdUtil.escapeTerm(untuk, true)];
+            this.filter = [() => Util.escapeTerm(untuk, true)];
         }
         this.diffs = [
             ['tgl', tgl],
@@ -65,4 +65,4 @@ class SipdQueryTbp extends SipdQueryBase {
     }
 }
 
-module.exports = { SipdQueryTbp };
+module.exports = { QueryTbp };

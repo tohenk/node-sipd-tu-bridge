@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 
-const SipdActivitySelector = require('.');
+const ActivitySelector = require('.');
 const { By } = require('selenium-webdriver');
 
 /**
@@ -30,7 +30,7 @@ const { By } = require('selenium-webdriver');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdSppActivitySelector extends SipdActivitySelector {
+class SppActivitySelector extends ActivitySelector {
 
     initialize() {
         this.clicker = By.xpath('//div[@class="css-j-3jq-af-a2fa"]');
@@ -38,4 +38,4 @@ class SipdSppActivitySelector extends SipdActivitySelector {
     }
 }
 
-module.exports = SipdSppActivitySelector;
+module.exports = SppActivitySelector;

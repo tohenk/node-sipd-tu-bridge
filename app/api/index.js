@@ -24,10 +24,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const SipdLogger = require('./sipd/logger');
-const SipdQueue = require('./queue');
-const SipdUtil = require('./sipd/util');
-const Util = require('@ntlab/ntlib/util');
+const Logger = require('../core/logger');
+const Queue = require('../queue');
+const Util = require('../core/util');
+const formatDate = require('@ntlab/ntlib/util').formatDate;
 const { Socket } = require('socket.io');
 const { glob } = require('glob');
 const _ = require('@ntlab/ntlib/translator');
@@ -150,7 +150,7 @@ class Api {
     /**
      * Constructor.
      *
-     * @param {import('.')} app Application
+     * @param {import('..')} app Application
      */
     constructor(app) {
         // generate default credential
@@ -162,11 +162,11 @@ class Api {
             console.log(_('Web interface username using default: %username%', {username: app.config.security.username}));
         }
         if (!app.config.security.password) {
-            app.config.security.password = SipdUtil.genId(10);
+            app.config.security.password = Util.genId(10);
             console.log(_('Web interface password generated: %password%', {password: app.config.security.password}));
         }
         // load application information
-        const packageInfo = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json')));
+        const packageInfo = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json')));
         // published properties
         this.title = 'SIPD Penatausahaan Bridge';
         this.about = {
@@ -186,7 +186,7 @@ class Api {
         }
         /** @type {PagedObjectsFunction} */
         this.getQueues = async (page, size) => {
-            const queues = app.dequeue.getLogs(SipdQueue.LOG_RAW)
+            const queues = app.dequeue.getLogs(Queue.LOG_RAW)
                 .reverse();
             const res = {
                 count: queues.length,
@@ -204,7 +204,7 @@ class Api {
         }
         /** @type {ActivityFunction} */
         this.getActivity = async (seq) => {
-            return ApiFn.getLogs(SipdLogger.LOG_ACTIVITY, seq);
+            return ApiFn.getLogs(Logger.LOG_ACTIVITY, seq);
         }
         /** @type {ObjectFunction} */
         this.getCount = async () => {
@@ -277,12 +277,12 @@ class Api {
             switch (data.cmd) {
                 case 'activity-seq':
                     res.success = true;
-                    res.sequences = ApiFn.getLogFiles(SipdLogger.LOG_ACTIVITY);
+                    res.sequences = ApiFn.getLogFiles(Logger.LOG_ACTIVITY);
                     break;
                 case 'log-file':
                     if (data.seq) {
                         res.success = true;
-                        res.logs = ApiFn.getLogs(data.log ?? SipdLogger.LOG_ACTIVITY, data.seq);
+                        res.logs = ApiFn.getLogs(data.log ?? Logger.LOG_ACTIVITY, data.seq);
                     }
                     break;
                 case 'remove-queue':
@@ -398,8 +398,8 @@ class ApiBridge {
     /**
      * Constructor.
      *
-     * @param {import('.')} app Application
-     * @param {import('./bridge').SipdBridge} bridge Bridge
+     * @param {import('..')} app Application
+     * @param {import('../bridge').Bridge} bridge Bridge
      */
     constructor(app, bridge) {
         this.name = bridge.name;
@@ -419,8 +419,8 @@ class ApiBridge {
             const queues = [...app.dequeue.completes, ...app.dequeue.processing]
                 .filter(q => q.bridge === bridge);
             ApiFn.stat(res, 'total', 'Total queue', queues);
-            ApiFn.stat(res, 'success', 'Total successful', queues.filter(q => q.status === SipdQueue.STATUS_DONE));
-            ApiFn.stat(res, 'fail', 'Total unsuccessful', queues.filter(q => ![SipdQueue.STATUS_PROCESSING, SipdQueue.STATUS_DONE]
+            ApiFn.stat(res, 'success', 'Total successful', queues.filter(q => q.status === Queue.STATUS_DONE));
+            ApiFn.stat(res, 'fail', 'Total unsuccessful', queues.filter(q => ![Queue.STATUS_PROCESSING, Queue.STATUS_DONE]
                 .includes(q.status)));
             return res;
         }
@@ -434,7 +434,7 @@ class ApiBridge {
         }
         /** @type {ObjectFunction} */
         this.getCurrent = async () => {
-            if (bridge.queue && bridge.queue.status === SipdQueue.STATUS_PROCESSING) {
+            if (bridge.queue && bridge.queue.status === Queue.STATUS_PROCESSING) {
                 return bridge.queue;
             }
         }
@@ -468,7 +468,7 @@ class ApiFn {
      * @returns {string}
      */
     static getLogs(log, seq) {
-        let res, filename = SipdLogger.getLogFile(log);
+        let res, filename = Logger.getLogFile(log);
         if (seq) {
             filename += `.${seq}`;
         }
@@ -485,7 +485,7 @@ class ApiFn {
      * @returns {object[]}
      */
     static async getLogFiles(log) {
-        log = SipdLogger.getLogFile(log);
+        log = Logger.getLogFile(log);
         const files = await glob(`${log}.*`, {
             stat: true,
             withFileTypes: true,
@@ -493,7 +493,7 @@ class ApiFn {
         });
         return files
             .map(file => ({
-                name: Util.formatDate(file.birthtime, 'yyyy-MM-dd'),
+                name: formatDate(file.birthtime, 'yyyy-MM-dd'),
                 time: file.birthtime?.getTime(),
                 seq: file.name.substr(file.name.lastIndexOf('.') + 1),
             }))

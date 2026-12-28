@@ -22,24 +22,24 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('..');
-const SipdQueue = require('../../queue');
+const Cmd = require('..');
+const Queue = require('../../queue');
 
 /**
  * Handle download captcha.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdUtilCaptcha extends SipdCmd {
+class UtilCaptcha extends Cmd {
 
     consume(payload) {
         const { data } = payload;
         return this.dequeue.createQueue({
             mode: this.mode,
-            type: SipdQueue.QUEUE_CAPTCHA,
+            type: Queue.QUEUE_CAPTCHA,
             data,
         })[0];
     }
 }
 
-module.exports = SipdCmdUtilCaptcha;
+module.exports = UtilCaptcha;

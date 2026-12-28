@@ -22,16 +22,16 @@
  * SOFTWARE.
  */
 
-const { SipdVoter } = require('.');
+const { Voter } = require('.');
 const { By } = require('selenium-webdriver');
-const SipdUtil = require('../../sipd/util');
+const Util = require('../../core/util');
 
 /**
  * Handles activity selection.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdVoterActivity extends SipdVoter {
+class VoterActivity extends Voter {
 
     doSetup() {
         this.id = 'KEG-VOTER';
@@ -51,9 +51,9 @@ class SipdVoterActivity extends SipdVoter {
             }),
         }
         this.diffs = [
-            ['keg', this.data.value, SipdUtil.matchKeg],
+            ['keg', this.data.value, Util.matchKeg],
         ];
     }
 }
 
-module.exports = { SipdVoterActivity };
+module.exports = { VoterActivity };

@@ -22,21 +22,21 @@
  * SOFTWARE.
  */
 
-const { SipdQuerySpp } = require('./spp');
+const { QuerySpp } = require('./spp');
 
 /**
  * Handles SPM data paging.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdQuerySpm extends SipdQuerySpp {
+class QuerySpm extends QuerySpp {
 
     doSetup() {
-        this.id = SipdQuerySpp.SPM;
+        this.id = QuerySpp.SPM;
         this.title = 'Surat Permintaan Membayar';
         this.pageTitle = 'Pengeluaran';
         this.navigates = ['Pengeluaran', 'SPM', 'Pembuatan'];
     }
 }
 
-module.exports = { SipdQuerySpm };
+module.exports = { QuerySpm };

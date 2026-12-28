@@ -24,8 +24,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const SipdEncryptable = require('./encryptable');
-const SipdUtil = require('./util');
+const Encryptable = require('../core/encryptable');
+const Util = require('../core/util');
 const _ = require('@ntlab/ntlib/translator');
 
 /**
@@ -33,7 +33,7 @@ const _ = require('@ntlab/ntlib/translator');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdRoleSwitcher {
+class RoleSwitcher {
 
     roles = {}
     users = {}
@@ -44,21 +44,21 @@ class SipdRoleSwitcher {
      * @param {string} role Role id
      * @param {object} data Role data
      * @param {object} users Role users
-     * @returns {SipdRoleSwitcher}
+     * @returns {RoleSwitcher}
      */
     setRole(role, data, users = null) {
         if (!this.roles[role]) {
-            this.roles[role] = new SipdRole();
+            this.roles[role] = new Role();
         }
-        /** @var {SipdRole} */
+        /** @var {Role} */
         const rr = this.roles[role];
-        for (const roleId of SipdRoleSwitcher.rolesKey) {
+        for (const roleId of RoleSwitcher.rolesKey) {
             // uid can be: reference to the user or the user itself
             let uid = data[roleId], udata; 
             // check if uid is the user itself
             if (typeof uid === 'object') {
                 udata = uid;
-                uid = SipdRoleSwitcher.genUid(SipdUtil.normalize(SipdEncryptable.decrypt(udata.username)));
+                uid = RoleSwitcher.genUid(Util.normalize(Encryptable.decrypt(udata.username)));
             } else {
                 // set user data from user reference
                 if (users) {
@@ -68,7 +68,7 @@ class SipdRoleSwitcher {
             if (udata) {
                 // add user if not exist
                 if (!this.users[uid]) {
-                    this.users[uid] = new SipdRoleUser(roleId, udata.role, udata.name, udata.username, udata.password);
+                    this.users[uid] = new RoleUser(roleId, udata.role, udata.name, udata.username, udata.password);
                 } else {
                     // update user data
                     const u = this.users[uid];
@@ -103,16 +103,16 @@ class SipdRoleSwitcher {
      * Load roles.
      *
      * @param {boolean} force Set to true to force load
-     * @returns {SipdRoleSwitcher}
+     * @returns {RoleSwitcher}
      */
     load(force = null) {
-        const filename = path.join(SipdRoleSwitcher._dir, path.basename(this.filename));
+        const filename = path.join(RoleSwitcher._dir, path.basename(this.filename));
         if (fs.existsSync(filename) && (force || this.loaded === undefined)) {
             this.loaded = true;
             const data = JSON.parse(fs.readFileSync(filename));
             if (data.roles) {
                 for (const [role, roles] of Object.entries(data.roles)) {
-                    if (SipdRoleSwitcher.isRoles(roles)) {
+                    if (RoleSwitcher.isRoles(roles)) {
                         this.setRole(role, roles, data.users);
                     }
                 }
@@ -124,7 +124,7 @@ class SipdRoleSwitcher {
     /**
      * Save roles.
      *
-     * @returns {SipdRoleSwitcher}
+     * @returns {RoleSwitcher}
      */
     save() {
         this.saved = false;
@@ -134,16 +134,16 @@ class SipdRoleSwitcher {
             if (!roles[role]) {
                 roles[role] = {};
             }
-            for (const roleId of SipdRoleSwitcher.rolesKey) {
+            for (const roleId of RoleSwitcher.rolesKey) {
                 const u = srole.get(roleId);
-                if (u instanceof SipdRoleUser) {
-                    const uid = SipdRoleSwitcher.genUid(SipdUtil.normalize(u.username));
+                if (u instanceof RoleUser) {
+                    const uid = RoleSwitcher.genUid(Util.normalize(u.username));
                     if (users[uid] === undefined) {
                         users[uid] = {
                             role: u.role,
-                            name: SipdEncryptable.isDecryptable(u._name) ? u._name : SipdEncryptable.encrypt(u.name),
-                            username: SipdEncryptable.isDecryptable(u._username) ? u._username : SipdEncryptable.encrypt(u.username),
-                            password: SipdEncryptable.isDecryptable(u._password) ? u._password : SipdEncryptable.encrypt(u.password),
+                            name: Encryptable.isDecryptable(u._name) ? u._name : Encryptable.encrypt(u.name),
+                            username: Encryptable.isDecryptable(u._username) ? u._username : Encryptable.encrypt(u.username),
+                            password: Encryptable.isDecryptable(u._password) ? u._password : Encryptable.encrypt(u.password),
                         }
                     }
                     roles[role][roleId] = uid;
@@ -151,7 +151,7 @@ class SipdRoleSwitcher {
             }
         }
         let data = JSON.stringify({users, roles}, null, 4);
-        const filename = path.join(SipdRoleSwitcher._dir, path.basename(this.filename));
+        const filename = path.join(RoleSwitcher._dir, path.basename(this.filename));
         if (fs.existsSync(filename)) {
             const olddata = fs.readFileSync(filename);
             if (olddata.toString() === data) {
@@ -174,13 +174,13 @@ class SipdRoleSwitcher {
      * Update roles.
      *
      * @param {Array} roles Roles to update
-     * @returns {SipdRoleSwitcher}
+     * @returns {RoleSwitcher}
      */
     update(roles) {
         if (Array.isArray(roles)) {
             for (const role of roles) {
                 if (role.keg && role.roles) {
-                    if (SipdRoleSwitcher.isRoles(role.roles)) {
+                    if (RoleSwitcher.isRoles(role.roles)) {
                         this.setRole(role.keg, role.roles);
                     }
                 }
@@ -204,7 +204,7 @@ class SipdRoleSwitcher {
      * Switch roles to unit.
      *
      * @param {string} unit Unit id
-     * @returns {SipdRoleSwitcher}
+     * @returns {RoleSwitcher}
      */
     static switchTo(unit = null) {
         const filename = `${unit ? unit : 'roles'}.json`;
@@ -247,7 +247,7 @@ class SipdRoleSwitcher {
             .substring(0, 8);
     }
 
-    static get rolesKey() { return [SipdRole.PA, SipdRole.BP, SipdRole.PPK, SipdRole.PPTK] }
+    static get rolesKey() { return [Role.PA, Role.BP, Role.PPK, Role.PPTK] }
 }
 
 /**
@@ -255,7 +255,7 @@ class SipdRoleSwitcher {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdRole {
+class Role {
 
     actors = {}
 
@@ -263,7 +263,7 @@ class SipdRole {
      * Get role actor.
      *
      * @param {string} roleId Role id
-     * @returns {SipdRoleUser}
+     * @returns {RoleUser}
      */
     get(roleId) {
         return this.actors[roleId];
@@ -273,8 +273,8 @@ class SipdRole {
      * Set role actor.
      *
      * @param {string} roleId Role id
-     * @param {SipdRoleUser} actor Actor
-     * @returns {SipdRole}
+     * @param {RoleUser} actor Actor
+     * @returns {Role}
      */
     set(roleId, actor) {
         this.actors[roleId] = actor;
@@ -292,7 +292,7 @@ class SipdRole {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdRoleUser {
+class RoleUser {
 
     /**
      * Constructor.
@@ -317,7 +317,7 @@ class SipdRoleUser {
      * @returns {string}
      */
     get name() {
-        return SipdEncryptable.decrypt(this._name);
+        return Encryptable.decrypt(this._name);
     }
 
     /**
@@ -326,7 +326,7 @@ class SipdRoleUser {
      * @returns {string}
      */
     get username() {
-        return SipdEncryptable.decrypt(this._username);
+        return Encryptable.decrypt(this._username);
     }
 
     /**
@@ -335,11 +335,11 @@ class SipdRoleUser {
      * @returns {string}
      */
     get password() {
-        return SipdEncryptable.decrypt(this._password);
+        return Encryptable.decrypt(this._password);
     }
 }
 
 module.exports = {
-    SipdRoleSwitcher,
-    SipdRole,
+    Role,
+    RoleSwitcher,
 }

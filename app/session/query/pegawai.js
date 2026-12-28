@@ -22,14 +22,14 @@
  * SOFTWARE.
  */
 
-const { SipdVoter } = require('.');
+const { Voter } = require('.');
 
 /**
  * Handles employee selection.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdVoterPegawai extends SipdVoter {
+class VoterPegawai extends Voter {
 
     doSetup() {
         this.id = 'PEGAWAI-VOTER';
@@ -48,4 +48,4 @@ class SipdVoterPegawai extends SipdVoter {
     }
 }
 
-module.exports = { SipdVoterPegawai };
+module.exports = { VoterPegawai };

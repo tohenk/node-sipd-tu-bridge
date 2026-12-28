@@ -22,17 +22,16 @@
  * SOFTWARE.
  */
 
-const Work = require('@ntlab/work/work');
-const Queue = require('@ntlab/work/queue');
-const SipdLogger = require('../sipd/logger');
-const SipdNotifier = require('../notifier');
-const SipdQueue = require('../queue');
-const SipdSession = require('../session');
-const SipdLpjSession = require('../session/lpj');
-const SipdSppSession = require('../session/spp');
-const { SipdError, SipdOperationError, SipdRetryError, SipdCleanAndRetryError } = require('../sipd/error');
-const { SipdRoleSwitcher, SipdRole } = require('../sipd/role');
-const { SipdLockManager, SipdUserLock } = require('./lock');
+const work = require('@ntlab/work');
+const Logger = require('../core/logger');
+const Notifier = require('../notifier');
+const Queue = require('../queue');
+const Session = require('../session');
+const LpjSession = require('../session/lpj');
+const SppSession = require('../session/spp');
+const { GeneralError, OperationError, RetryError, CleanAndRetryError } = require('../core/error');
+const { RoleSwitcher, Role } = require('../role');
+const { LockManager, UserLock } = require('./lock');
 const { error } = require('selenium-webdriver');
 
 /**
@@ -44,7 +43,7 @@ const { error } = require('selenium-webdriver');
  */
 
 /**
- * @typedef {SipdLpjSession & SipdSppSession} BridgeSession
+ * @typedef {LpjSession & SppSession} BridgeSession
  */
 
 /**
@@ -71,17 +70,17 @@ const { error } = require('selenium-webdriver');
  */
 
 /**
- * Sipd bridge base class.
+ * Bridge base class.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridge {
+class Bridge {
 
     STATE_NONE = 1
     STATE_SELF_TEST = 2
     STATE_OPERATIONAL = 3
 
-    /** @type {{[key: string]: SipdSession}} */
+    /** @type {{[key: string]: Session}} */
     sessions = {}
 
     /**
@@ -97,8 +96,8 @@ class SipdBridge {
         this.options = options;
         /** @type {number} */
         this.state = this.STATE_NONE;
-        /** @type {SipdSessionLock} */
-        this.lock = new SipdSessionLock(this, {
+        /** @type {SessionLock} */
+        this.lock = new SessionLock(this, {
             enabled: this.options.singleSession !== undefined ? this.options.singleSession : true,
         });
         /** @type {boolean} */
@@ -111,20 +110,20 @@ class SipdBridge {
         }
         this.loginfo = {
             tag: this.name,
-            onError: () => SipdLogger.logger('error', this.loginfo),
+            onError: () => Logger.logger('error', this.loginfo),
         }
     }
 
     /**
      * Register bridge handler.
      *
-     * @param {typeof SipdBridgeHandler} handler Handler
+     * @param {typeof BridgeHandler} handler Handler
      * @returns {this}
      */
     addHandler(handlerClass) {
         const handler = new handlerClass(this);
-        if (!handler instanceof SipdBridgeHandler) {
-            throw SipdError.create('Bridge handler must be instance of SipdBridgeHandler');
+        if (!handler instanceof BridgeHandler) {
+            throw GeneralError.create('Bridge handler must be instance of BridgeHandler');
         }
         for (const m of Object.getOwnPropertyNames(handler.constructor.prototype)) {
             if (m.startsWith('_') || ['constructor', 'initialize'].includes(m)) {
@@ -153,7 +152,7 @@ class SipdBridge {
             return this.state;
         }
         let role;
-        const rs = SipdRoleSwitcher
+        const rs = RoleSwitcher
             .switchTo()
             .load();
         if (Object.keys(rs.roles).length) {
@@ -163,7 +162,7 @@ class SipdBridge {
             this.lock.setSessionFactory(null);
             return this.works([
                 ['role', s => Promise.resolve(this.switchRole(role))],
-                ['bp', s => this.doAs(SipdRole.BP)],
+                ['bp', s => this.doAs(Role.BP)],
                 ['done', s => Promise.resolve(f())],
                 ['cleanup', s => s.bp.stop()],
             ], {
@@ -212,12 +211,12 @@ class SipdBridge {
      * @returns {boolean}
      */
     switchRole(role, unit) {
-        this.rs = SipdRoleSwitcher
+        this.rs = RoleSwitcher
             .switchTo(unit)
             .load();
         if (this.rs.roles[role]) {
             this.role = role;
-            /** @type {SipdRole} */
+            /** @type {Role} */
             this.roles = this.rs.roles[role];
             return true;
         }
@@ -231,10 +230,10 @@ class SipdBridge {
      */
     getRoleTitle(role) {
         const roles = {
-            [SipdRole.BP]: 'Bendahara Pengeluaran',
-            [SipdRole.PA]: 'Pengguna Anggaran',
-            [SipdRole.PPK]: 'PPK SKPD',
-            [SipdRole.PPTK]: 'Pejabat Pelaksana Teknis Kegiatan',
+            [Role.BP]: 'Bendahara Pengeluaran',
+            [Role.PA]: 'Pengguna Anggaran',
+            [Role.PPK]: 'PPK SKPD',
+            [Role.PPTK]: 'Pejabat Pelaksana Teknis Kegiatan',
         }
         return roles[role];
     }
@@ -275,7 +274,7 @@ class SipdBridge {
     /**
      * Get sessions.
      *
-     * @returns {SipdSession[]}
+     * @returns {Session[]}
      */
     getSessions() {
         return Object.values(this.sessions);
@@ -286,8 +285,8 @@ class SipdBridge {
      *
      * @param {string} name Session name
      * @param {number} seq Session sequence
-     * @param {typeof SipdSession} sessionFactory Session factory
-     * @returns {SipdSession}
+     * @param {typeof Session} sessionFactory Session factory
+     * @returns {Session}
      */
     getSession(name, seq, sessionFactory = null) {
         name = name.replace(/\s/g, '');
@@ -301,7 +300,7 @@ class SipdBridge {
         if (sess.length) {
             options.session = sess.join('-');
         }
-        sessionFactory = sessionFactory ?? SipdSession;
+        sessionFactory = sessionFactory ?? Session;
         const sessId = options.session ? options.session : '_';
         if (this.sessions[sessId] === undefined || !this.sessions[sessId] instanceof sessionFactory) {
             const session = new sessionFactory(options);
@@ -320,7 +319,7 @@ class SipdBridge {
      * Purge session by its id.
      *
      * @param {string} sessId Session id
-     * @returns {SipdSession}
+     * @returns {Session}
      */
     purgeSession(sessId) {
         let res;
@@ -358,7 +357,7 @@ class SipdBridge {
      * @param {Array} w Work list
      * @param {object} options Work options
      * @returns {Promise<any>}
-     * @see Work.works
+     * @see work.Work.works
      */
     works(w, options) {
         options = options || {};
@@ -366,19 +365,19 @@ class SipdBridge {
         options.onWork = (worker, w) => {
             if (worker.name && worker.name.includes('-')) {
                 const role = worker.name.substr(0, worker.name.indexOf('-'));
-                if ([SipdRole.BP, SipdRole.PA, SipdRole.PPK, SipdRole.PPTK].includes(role)) {
+                if ([Role.BP, Role.PA, Role.PPK, Role.PPTK].includes(role)) {
                     this.loginfo.action = worker.name.substr(worker.name.indexOf('-') + 1);
                 }
             }
         }
         return new Promise((resolve, reject) => {
-            Work.works(w, options)
+            work.Work.works(w, options)
                 .then(res => resolve(res))
                 .catch(err => {
                     if (err instanceof error.WebDriverError && err.message.includes('net::ERR_CONNECTION_TIMED_OUT')) {
-                        err = SipdRetryError.create(err);
+                        err = RetryError.create(err);
                     } else if (err instanceof error.SessionNotCreatedError) {
-                        err = SipdCleanAndRetryError.create(err);
+                        err = CleanAndRetryError.create(err);
                     } else {
                         err = this.getError(err);
                     }
@@ -398,15 +397,15 @@ class SipdBridge {
     /**
      * Check if queue has a role defined.
      *
-     * @param {SipdQueue} queue Queue to check
+     * @param {Queue} queue Queue to check
      * @returns {Promise<void>}
      */
     checkRole(queue) {
         return this.works([
             [m => Promise.resolve(queue.getMappedData('info.role'))],
-            [m => Promise.reject(SipdOperationError.create('Invalid queue, no role specified')), m => !m.getRes(0)],
+            [m => Promise.reject(OperationError.create('Invalid queue, no role specified')), m => !m.getRes(0)],
             [m => Promise.resolve(this.switchRole(m.getRes(0), queue.getMappedData('info.unit')))],
-            [m => Promise.reject(SipdOperationError.create('Role not found %role%', {role: m.getRes(0)})), m => !m.getRes(2)],
+            [m => Promise.reject(OperationError.create('Role not found %role%', {role: m.getRes(0)})), m => !m.getRes(2)],
         ]);
     }
 
@@ -414,13 +413,13 @@ class SipdBridge {
      * Do the operation as requested role and returns the session.
      *
      * @param {string} role User role
-     * @returns {Promise<SipdSession>}
+     * @returns {Promise<Session>}
      */
     doAs(role) {
         return this.works([
             [w => this.lock.release(this.lock.lock)],
             [w => Promise.resolve(this.getUser(role))],
-            [w => Promise.reject(SipdOperationError.create('Role not found: %role%', {role})), w => !w.getRes(1)],
+            [w => Promise.reject(OperationError.create('Role not found: %role%', {role})), w => !w.getRes(1)],
             [w => new Promise((resolve, reject) => {
                 const user = w.getRes(1);
                 let title = user.role ?? this.getRoleTitle(role);
@@ -445,7 +444,7 @@ class SipdBridge {
                     }[title];
                     resolve(session);
                 } else {
-                    reject(SipdOperationError.create('Unable to create session for %user%', {user: user.username}));
+                    reject(OperationError.create('Unable to create session for %user%', {user: user.username}));
                 }
             })],
             [w => this.lock.acquire(w.getRes(1).username)],
@@ -453,7 +452,7 @@ class SipdBridge {
                 const session = w.getRes(3);
                 const sessions = this.getSessions()
                     .filter(s => s !== session);
-                const q = new Queue(sessions, s => {
+                const q = new work.Queue(sessions, s => {
                     s.stop()
                         .then(() => q.next())
                         .catch(() => q.next());
@@ -505,13 +504,13 @@ class SipdBridge {
     /**
      * End session.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {boolean} stop Stop session
      * @returns {Promise<any>}
      */
     end(queue, stop = true) {
         const works = [
-            [m => this.lock.abort(queue.id), m => queue.status === SipdQueue.STATUS_TIMED_OUT],
+            [m => this.lock.abort(queue.id), m => queue.status === Queue.STATUS_TIMED_OUT],
         ];
         for (const session of Object.values(this.sessions)) {
             works.push(
@@ -526,9 +525,9 @@ class SipdBridge {
      * Process queue.
      *
      * @param {object} param0 Data
-     * @param {SipdQueue} param0.queue Queue
+     * @param {Queue} param0.queue Queue
      * @param {BridgeWork[]} param0.works Works array
-     * @param {typeof SipdSession} param0.session Session factory
+     * @param {typeof Session} param0.session Session factory
      * @param {Function} param0.sorter Sorter callback
      * @param {Function} param0.done Done callback
      * @param {Function} param0.onResult On result callback
@@ -566,11 +565,11 @@ class SipdBridge {
                 [e => this.lock.release(queue.id)],
                 [e => this.saveScreenshot(queue, err), e => err],
                 [e => this.end(queue, this.autoClose)],
-                [e => SipdNotifier.notify(queue.callback, {
+                [e => Notifier.notify(queue.callback, {
                     id: queue.id,
                     ref: queue.getMappedData('info.id'),
                     error: this.getError(err),
-                }), e => err && !(err instanceof SipdRetryError) && queue.callback],
+                }), e => err && !(err instanceof RetryError) && queue.callback],
             ])
         });
     }
@@ -582,15 +581,15 @@ class SipdBridge {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridgeHandler {
+class BridgeHandler {
 
     /**
      * Constructor.
      *
-     * @param {SipdBridge} bridge Bridge
+     * @param {Bridge} bridge Bridge
      */
     constructor(bridge) {
-        /** @type {SipdBridge} */
+        /** @type {Bridge} */
         this.bridge = bridge;
         this.initialize();
     }
@@ -607,18 +606,18 @@ class SipdBridgeHandler {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdSessionLock {
+class SessionLock {
 
     constructor(bridge, options) {
-        /** @type {SipdBridge} */
+        /** @type {Bridge} */
         this.bridge = bridge;
-        /** @type {typeof SipdSession} */
+        /** @type {typeof Session} */
         this.sessionFactory;
         /** @type {boolean} */
         this.enabled = options.enabled !== undefined ? options.enabled : true;
-        /** @type {SipdUserLock} */
+        /** @type {UserLock} */
         this.user;
-        /** @type {SipdQueue} */
+        /** @type {Queue} */
         this.queue;
         /** @type {string} */
         this.lock;
@@ -627,8 +626,8 @@ class SipdSessionLock {
     /**
      * Set session factory.
      *
-     * @param {typeof SipdSession} sessionFactory Session factory
-     * @returns {SipdSessionLock}
+     * @param {typeof Session} sessionFactory Session factory
+     * @returns {SessionLock}
      */
     setSessionFactory(sessionFactory) {
         this.sessionFactory = sessionFactory;
@@ -638,8 +637,8 @@ class SipdSessionLock {
     /**
      * Set current queue.
      *
-     * @param {SipdQueue} queue Queue
-     * @returns {SipdSessionLock}
+     * @param {Queue} queue Queue
+     * @returns {SessionLock}
      */
     setQueue(queue) {
         this.queue = queue;
@@ -650,7 +649,7 @@ class SipdSessionLock {
      * Set lock id.
      *
      * @param {string} lock Lock id
-     * @returns {SipdSessionLock}
+     * @returns {SessionLock}
      */
     setLock(lock) {
         this.lock = lock;
@@ -666,7 +665,7 @@ class SipdSessionLock {
     acquire(username) {
         if (this.enabled && this.lock) {
             return this.bridge.works([
-                [w => Promise.resolve(this.user = SipdLockManager.get(username))],
+                [w => Promise.resolve(this.user = LockManager.get(username))],
                 [w => this.user.acquire(this.lock), w => this.user],
             ], {
                 onDone: (w, err) => {
@@ -728,4 +727,4 @@ class SipdSessionLock {
     }
 }
 
-module.exports = { SipdBridge, SipdBridgeHandler };
+module.exports = { Bridge, BridgeHandler };

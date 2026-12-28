@@ -22,14 +22,14 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const Sipd = require('..');
-const SipdComponent = require('.');
-const SipdComponentDataRow = require('./datarow');
-const SipdComponentFilter = require('./filter');
-const SipdComponentPager = require('./pager');
-const SipdUtil = require('../util');
-const { SipdNotFoundError, SipdOperationError, SipdStopError } = require('../error');
+const work = require('@ntlab/work');
+const Core = require('../core');
+const Component = require('.');
+const DataRow = require('./datarow');
+const Filter = require('./filter');
+const Pager = require('./pager');
+const Util = require('../core/util');
+const { NotFoundError, OperationError, StopError } = require('../core/error');
 const { By } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
@@ -40,20 +40,20 @@ const dtag = 'page';
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdComponentPage extends SipdComponent {
+class Page extends Component {
 
     initialize() {
         this._title = this.getTitle();
-        /** @type {SipdComponentDataRow} */
+        /** @type {DataRow} */
         this._datarow;
-        /** @type {SipdComponentPager} */
+        /** @type {Pager} */
         this._pager;
-        /** @type {SipdComponentFilter} */
+        /** @type {Filter} */
         this._filter;
-        this._subComponents.push(SipdComponentDataRow);
-        this._subComponents.push(SipdComponentPager);
-        this._subComponents.push(SipdComponentFilter);
-        Sipd.expectErr(SipdStopError);
+        this._subComponents.push(DataRow);
+        this._subComponents.push(Pager);
+        this._subComponents.push(Filter);
+        Core.expectErr(StopError);
     }
 
     /**
@@ -65,7 +65,7 @@ class SipdComponentPage extends SipdComponent {
         delete this.options.wrapper;
         const selector = this.options.selector ?? '//h1[contains(@class,"card-title") and text()="%TITLE%"]/../../..';
         return this.works([
-            [w => Promise.reject(SipdOperationError.create('Page %title% title is not specified', {title: this._title})), w => !this.options.title],
+            [w => Promise.reject(OperationError.create('Page %title% title is not specified', {title: this._title})), w => !this.options.title],
             [w => this.parent.findElement(By.xpath(selector.replace(/%TITLE%/, this.options.title)))],
             [w => Promise.resolve(this.options.wrapper = w.res)],
             [w => Promise.resolve(this._filter.enabled = this.options.filter ? true : false)],
@@ -111,13 +111,13 @@ class SipdComponentPage extends SipdComponent {
         if (this._filter.enabled) {
             return this._filter.apply(value, key);
         } else {
-            return Promise.reject(SipdOperationError.create('Page filtering for %title% is not enabled', {title: this._title}));
+            return Promise.reject(OperationError.create('Page filtering for %title% is not enabled', {title: this._title}));
         }
     }
 
     /**
      * Iterate a function over all rows found on all pages. To stop the
-     * iteration, simply throw `SipdStopError`.
+     * iteration, simply throw `StopError`.
      *
      * @param {object} options The options
      * @param {Function} callback The callback to call when iterating rows
@@ -148,17 +148,17 @@ class SipdComponentPage extends SipdComponent {
                 } else {
                     pages = Array.from({length: pageCount}, (x, i) => i + 1);
                 }
-                const q = new Queue(pages, page => {
+                const q = new work.Queue(pages, page => {
                     this.parent.debug(dtag)(_('Processing page %title%: %page% of %pageCount%',
                         {title: this._title, page, pageCount}));
                     this._pager.each(page, {states: options.states, onrows, onwork: callback})
                         .then(() => {
                             if (this._datarow.isEmpty()) {
                                 if (this._filter.enabled && Object.keys(this._filter.applied).length) {
-                                    reject(SipdNotFoundError.create('Unable to find matched %title% row: %filter%',
-                                        {title: this._title, filter: SipdUtil.kvStr(Object.entries(this._filter.applied))}));
+                                    reject(NotFoundError.create('Unable to find matched %title% row: %filter%',
+                                        {title: this._title, filter: Util.kvStr(Object.entries(this._filter.applied))}));
                                 } else {
-                                    reject(SipdNotFoundError.create('Page %page% of %title% returns empty instead of rows',
+                                    reject(NotFoundError.create('Page %page% of %title% returns empty instead of rows',
                                         {title: this._title, page}));
                                 }
                             } else {
@@ -166,7 +166,7 @@ class SipdComponentPage extends SipdComponent {
                             }
                         })
                         .catch(err => {
-                            if (err instanceof SipdStopError) {
+                            if (err instanceof StopError) {
                                 q.done();
                             } else {
                                 reject(err);
@@ -179,4 +179,4 @@ class SipdComponentPage extends SipdComponent {
     }
 }
 
-module.exports = SipdComponentPage;
+module.exports = Page;

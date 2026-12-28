@@ -22,21 +22,21 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('..');
-const SipdQueue = require('../../queue');
+const Cmd = require('..');
+const Queue = require('../../queue');
 
 /**
  * Handle partner query.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdRekanan extends SipdCmd {
+class Rekanan extends Cmd {
 
     consume(payload) {
         const { socket, data, outdir } = payload;
         const [res, queue] = this.dequeue.createQueue({
             mode: this.mode,
-            type: SipdQueue.QUEUE_REKANAN,
+            type: Queue.QUEUE_REKANAN,
             data,
             callback: socket?.callback,
         });
@@ -47,4 +47,4 @@ class SipdCmdRekanan extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdRekanan;
+module.exports = Rekanan;

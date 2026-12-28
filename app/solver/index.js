@@ -25,10 +25,10 @@
 const fs = require('fs');
 const path = require('path');
 const io = require('socket.io-client');
-const SipdLogger = require('./sipd/logger');
-const SipdUtil = require('./sipd/util');
-const SipdTimer = require('./sipd/timer');
-const { SipdError } = require('./sipd/error');
+const Logger = require('../core/logger');
+const Util = require('../core/util');
+const Timer = require('../core/timer');
+const { GeneralError } = require('../core/error');
 const _ = require('@ntlab/ntlib/translator');
 
 const dtag = 'solver';
@@ -66,7 +66,7 @@ class Solver {
         let solver;
         for (const SolverClass of [MockSolver, CliSolver, SocketSolver]) {
             if (SolverClass.canHandle(config)) {
-                SipdLogger.activity(dtag)(_('Captcha solver is handled by %solver%...',
+                Logger.activity(dtag)(_('Captcha solver is handled by %solver%...',
                     {solver: SolverClass.name}));
                 solver = new SolverClass(config);
                 break;
@@ -122,7 +122,7 @@ class CliSolver extends Solver {
      */
     saveCaptcha(data, dir) {
         let res;
-        const content = SipdUtil.getMimeContent(data, true);
+        const content = Util.getMimeContent(data, true);
         if (content.data) {
             const filename = content.checksum + '.' + (content.mimetype.indexOf('png') > 0 ? 'png' : 'jpg');
             res = path.join(dir, filename);
@@ -223,12 +223,12 @@ class SocketSolver extends Solver {
         this.ns
             .on('connect', () => {
                 this.ready = true;
-                SipdLogger.activity(dtag)(_('Connected to SocketSolver at %url%...',
+                Logger.activity(dtag)(_('Connected to SocketSolver at %url%...',
                     {url: this.url}));
             })
             .on('disconnect', () => {
                 this.ready = false;
-                SipdLogger.activity(dtag)(_('Disonnected from SocketSolver at %url%...',
+                Logger.activity(dtag)(_('Disonnected from SocketSolver at %url%...',
                     {url: this.url}));
             });
         this.initializeEvent();
@@ -268,7 +268,7 @@ class SocketSolver extends Solver {
             }
             return io(this.url, options);
         } else {
-            throw SipdError.create('Unable to create socket client without url');
+            throw GeneralError.create('Unable to create socket client without url');
         }
     }
 
@@ -300,12 +300,12 @@ class SocketSolver extends Solver {
      */
     waitForReady() {
         return new Promise((resolve, reject) => {
-            const timer = new SipdTimer({delta: 60});
+            const timer = new Timer({delta: 60});
             const f = () => {
                 if (this.ready) {
                     resolve();
                 } else {
-                    timer.check(t => SipdLogger.activity(dtag)(_('Still waiting socket %url% to be ready after %duration%...',
+                    timer.check(t => Logger.activity(dtag)(_('Still waiting socket %url% to be ready after %duration%...',
                         {url: this.url, duration: t.elapsedTime})));
                     setTimeout(() => f(), 100);
                 }
@@ -322,7 +322,7 @@ class SocketSolver extends Solver {
      */
     sendCaptcha(captcha) {
         return new Promise((resolve, reject) => {
-            const content = SipdUtil.getMimeContent(captcha);
+            const content = Util.getMimeContent(captcha);
             if (content.data) {
                 const data = {...this.eventData};
                 for (const k of Object.keys(data)) {

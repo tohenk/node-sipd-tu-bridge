@@ -22,18 +22,18 @@
  * SOFTWARE.
  */
 
-const { SipdReader, SipdReaderBase } = require('.');
+const { Reader, ReaderBase } = require('.');
 
 /**
  * Reads page and extract data information within.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdLpjReader extends SipdReader {
+class LpjReader extends Reader {
 
     initialize() {
-        this.addReader('table', SipdLpjReader.KEY, {
-            readAs: SipdReaderBase.AS_COLLECTION,
+        this.addReader('table', LpjReader.KEY, {
+            readAs: ReaderBase.AS_COLLECTION,
             pageIndex: 2,
             normalize: {
                 NO_TBP: {label: 'Nomor TBP'},
@@ -47,4 +47,4 @@ class SipdLpjReader extends SipdReader {
     static get KEY() { return 'tbp' }
 }
 
-module.exports = SipdLpjReader;
+module.exports = LpjReader;

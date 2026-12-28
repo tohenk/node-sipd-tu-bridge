@@ -22,18 +22,18 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('.');
+const Cmd = require('.');
 
 /**
  * Handle bridge status.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdStatus extends SipdCmd {
+class Status extends Cmd {
 
     consume(payload) {
         return this.dequeue.getStatus();
     }
 }
 
-module.exports = SipdCmdStatus;
+module.exports = Status;

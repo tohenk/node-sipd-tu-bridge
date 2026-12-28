@@ -22,24 +22,24 @@
  * SOFTWARE.
  */
 
-const SipdQueue = require('../queue');
-const SipdLpjSession = require('../session/lpj');
-const { SipdBridgeHandler } = require('.');
-const { SipdRole } = require('../sipd/role');
+const Queue = require('../queue');
+const LpjSession = require('../session/lpj');
+const { BridgeHandler } = require('.');
+const { Role } = require('../role');
 
 /**
- * Sipd bridge for LPJ handling.
+ * Bridge which handles LPJ commands.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridgeLpj extends SipdBridgeHandler {
+class BridgeLpj extends BridgeHandler {
 
     alwaysEditRekanan = false
 
     /**
      * Check if operation is configured in queue?
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {string} op Operation
      * @returns {boolean}
      */
@@ -59,7 +59,7 @@ class SipdBridgeLpj extends SipdBridgeHandler {
     /**
      * Transform processing result.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} result Processing result
      * @returns any[]
      */
@@ -86,7 +86,7 @@ class SipdBridgeLpj extends SipdBridgeHandler {
     /**
      * Do create LPJ task.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     createLpj(queue) {
@@ -96,21 +96,21 @@ class SipdBridgeLpj extends SipdBridgeHandler {
             queue,
             works: [
                 // --- PPTK ---
-                ['pptk', w => this.bridge.doAs(SipdRole.PPTK), w => npd],
+                ['pptk', w => this.bridge.doAs(Role.PPTK), w => npd],
                 ['pptk-login', w => w.pptk.login(), w => npd],
                 ['pptk-npd', w => w.pptk.createNpd(queue), w => npd],
                 // --- PA ---
-                ['pa', w => this.bridge.doAs(SipdRole.PA), w => tbp],
+                ['pa', w => this.bridge.doAs(Role.PA), w => tbp],
                 ['pa-login', w => w.pa.login(), w => tbp],
                 ['pa-setuju-npd', w => w.pa.setujuiNpd(queue), w => tbp],
                 // --- BP ---
-                ['bp', w => this.bridge.doAs(SipdRole.BP), w => tbp],
+                ['bp', w => this.bridge.doAs(Role.BP), w => tbp],
                 ['bp-login', w => w.bp.login(), w => tbp],
                 ['bp-validasi-npd', w => w.bp.validasiNpd(queue), w => tbp],
                 ['bp-rekanan', w => w.bp.createRekanan(queue, this.alwaysEditRekanan), w => tbp],
                 ['bp-tbp', w => w.bp.createTbp(queue), w => tbp],
             ],
-            session: SipdLpjSession,
+            session: LpjSession,
             onResult: this._onResult,
         });
     }
@@ -118,7 +118,7 @@ class SipdBridgeLpj extends SipdBridgeHandler {
     /**
      * Do query LPJ task.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     queryLpj(queue) {
@@ -128,12 +128,12 @@ class SipdBridgeLpj extends SipdBridgeHandler {
         return this.bridge.processQueue({
             queue,
             works: [
-                ['bp', w => this.bridge.doAs(SipdRole.BP)],
+                ['bp', w => this.bridge.doAs(Role.BP)],
                 ['bp-login', w => w.bp.login()],
                 ['bp-cek-npd', w => w.bp.checkNpd(queue, options), w => npd],
                 ['bp-cek-tbp', w => w.bp.checkTbp(queue, options), w => tbp],
             ],
-            session: SipdLpjSession,
+            session: LpjSession,
             onResult: this._onResult,
         });
     }
@@ -141,20 +141,20 @@ class SipdBridgeLpj extends SipdBridgeHandler {
     /**
      * Do list LPJ task.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     listLpj(queue) {
         return this.bridge.processQueue({
             queue,
             works: [
-                ['bp', w => this.bridge.doAs(SipdRole.BP)],
+                ['bp', w => this.bridge.doAs(Role.BP)],
                 ['bp-login', w => w.bp.login()],
                 ['bp-lpj', w => w.bp.listLpj(queue)],
             ],
-            session: SipdLpjSession,
+            session: LpjSession,
         });
     }
 }
 
-module.exports = SipdBridgeLpj;
+module.exports = BridgeLpj;

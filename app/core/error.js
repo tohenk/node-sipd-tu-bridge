@@ -25,11 +25,11 @@
 const WebRobot = require('@ntlab/webrobot');
 
 /**
- * Base error.
+ * General error.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdError extends WebRobot.WebRobotError {
+class GeneralError extends WebRobot.WebRobotError {
 }
 
 /**
@@ -37,7 +37,7 @@ class SipdError extends WebRobot.WebRobotError {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdRestartError extends SipdError {
+class RestartError extends GeneralError {
 }
 
 /**
@@ -45,7 +45,7 @@ class SipdRestartError extends SipdError {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdRetryError extends SipdError {
+class RetryError extends GeneralError {
 }
 
 /**
@@ -53,7 +53,7 @@ class SipdRetryError extends SipdError {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCleanAndRetryError extends SipdRetryError {
+class CleanAndRetryError extends RetryError {
 }
 
 /**
@@ -61,7 +61,7 @@ class SipdCleanAndRetryError extends SipdRetryError {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdStopError extends SipdError {
+class StopError extends GeneralError {
 }
 
 /**
@@ -69,7 +69,7 @@ class SipdStopError extends SipdError {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdAbortError extends SipdError {
+class AbortError extends GeneralError {
 }
 
 /**
@@ -77,7 +77,7 @@ class SipdAbortError extends SipdError {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdOperationError extends SipdError {
+class OperationError extends GeneralError {
 }
 
 /**
@@ -85,16 +85,16 @@ class SipdOperationError extends SipdError {
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdNotFoundError extends SipdError {
+class NotFoundError extends GeneralError {
 }
 
 module.exports = {
-    SipdError,
-    SipdRestartError,
-    SipdRetryError,
-    SipdCleanAndRetryError,
-    SipdStopError,
-    SipdAbortError,
-    SipdOperationError,
-    SipdNotFoundError,
+    GeneralError,
+    RestartError,
+    RetryError,
+    CleanAndRetryError,
+    StopError,
+    AbortError,
+    OperationError,
+    NotFoundError,
 }

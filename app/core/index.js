@@ -24,13 +24,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const Queue = require('@ntlab/work/queue');
+const work = require('@ntlab/work');
 const WebRobot = require('@ntlab/webrobot');
-const SipdLogger = require('./logger');
-const SipdUtil = require('./util');
-const SipdTimer = require('./timer');
-const Util = require('@ntlab/ntlib/util');
-const { SipdOperationError, SipdRestartError, SipdRetryError, SipdAbortError } = require('./error');
+const Logger = require('./logger');
+const Util = require('./util');
+const formatDate = require('@ntlab/ntlib/util').formatDate;
+const { OperationError, RestartError, RetryError, AbortError } = require('./error');
 const { By, error, WebElement } = require('selenium-webdriver');
 const _ = require('@ntlab/ntlib/translator');
 
@@ -39,7 +38,7 @@ const dtag = 'core';
 /**
  * SIPD Bridge message.
  *
- * @typedef {Object} SipdBridgeMessage
+ * @typedef {Object} BridgeMessage
  * @property {string} type Type (alert or message)
  * @property {?string} title Title
  * @property {string} message Message
@@ -51,7 +50,7 @@ const dtag = 'core';
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class Sipd extends WebRobot {
+class Core extends WebRobot {
 
     state = {}
 
@@ -65,11 +64,11 @@ class Sipd extends WebRobot {
         this.typedelay = this.options.typedelay || 5;
         this.loopdelay = this.options.loopdelay || 25;
         this.animdelay = this.options.animdelay || 1000;
-        this.simplebarMenu = Sipd.MENU_PENATAUSAHAAN;
+        this.simplebarMenu = Core.MENU_PENATAUSAHAAN;
         WebRobot.expectErr(error.StaleElementReferenceError);
-        WebRobot.expectErr(SipdRestartError);
-        WebRobot.expectErr(SipdRetryError);
-        WebRobot.expectErr(SipdAbortError);
+        WebRobot.expectErr(RestartError);
+        WebRobot.expectErr(RetryError);
+        WebRobot.expectErr(AbortError);
     }
 
     /**
@@ -92,7 +91,7 @@ class Sipd extends WebRobot {
      * @returns {Function}
      */
     debug(tag) {
-        return SipdLogger.logger(tag, this.options.loginfo);
+        return Logger.logger(tag, this.options.loginfo);
     }
 
     /**
@@ -149,7 +148,7 @@ class Sipd extends WebRobot {
                 [w => this.doPostLogin(), w => username],
             ])
             .then(() => resolve())
-            .catch(err => reject(SipdRetryError.create(err)));
+            .catch(err => reject(RetryError.create(err)));
         });
     }
 
@@ -163,8 +162,9 @@ class Sipd extends WebRobot {
             [w => Promise.resolve(this.isSecure = false)],
             [w => this.savePageSnapshot('login-pre')],
             [w => this.isContinueable(null, false)],
-            [w => this.gotoPenatausahaan()],
+            [w => this.waitPage()],
             [w => this.dismissAnnouncement()],
+            [w => this.dismissUpdate()],
         ]);
     }
 
@@ -210,7 +210,7 @@ class Sipd extends WebRobot {
             const r = (e, s) => (e = (e instanceof Error ? e.message : e).toLowerCase(), e.includes(_(s)));
             const f = () => {
                 this.formSubmit(
-                    By.xpath(Sipd.LOGIN_FORM),
+                    By.xpath(Core.LOGIN_FORM),
                     By.xpath('//button[@type="submit"]'),
                     [
                         {
@@ -268,10 +268,10 @@ class Sipd extends WebRobot {
                 w => !w.getRes(0).length && !w.getRes(2).length],
             [w => this.getText(w.getRes(5)),
                 w => !w.getRes(0).length && !w.getRes(2).length],
-            [w => Promise.reject(SipdOperationError.create('User %username% does not have role %role%, but has %roles%',
+            [w => Promise.reject(OperationError.create('User %username% does not have role %role%, but has %roles%',
                 {username, role, roles: w.getRes(6).join(', ')})),
                 w => !w.getRes(0).length && !w.getRes(2).length],
-            [w => Promise.reject(SipdOperationError.create('User %username% is not found', {username})),
+            [w => Promise.reject(OperationError.create('User %username% is not found', {username})),
                 w => w.getRes(0).length],
         ]);
     }
@@ -302,7 +302,7 @@ class Sipd extends WebRobot {
     /**
      * Get SIPD messages.
      *
-     * @returns {Promise<SipdBridgeMessage[]>}
+     * @returns {Promise<BridgeMessage[]>}
      */
     getMessages() {
         return this.driver.executeScript('return SipdBridge?.getMessages()');
@@ -311,7 +311,7 @@ class Sipd extends WebRobot {
     /**
      * Get SIPD last message.
      *
-     * @returns {Promise<SipdBridgeMessage>}
+     * @returns {Promise<BridgeMessage>}
      */
     getLastMessage() {
         return this.driver.executeScript('return SipdBridge?.getLastMessage()');
@@ -406,7 +406,7 @@ class Sipd extends WebRobot {
                     [w => this.getLastMessage()],
                     [w => Promise.resolve(this.debug(dtag)(_('Form submit return %message%', {message: w.getRes(4)?.message}))), w => w.getRes(4)],
                     [w => Promise.resolve(w.getRes(1)), w => success(w.getRes(4))],
-                    [w => Promise.reject(SipdOperationError.create(errmsg(w.getRes(4)?.message))), w => !w.getRes(6)],
+                    [w => Promise.reject(OperationError.create(errmsg(w.getRes(4)?.message))), w => !w.getRes(6)],
                 ])
                 .then(res => resolve(res))
                 .catch(err => {
@@ -433,7 +433,7 @@ class Sipd extends WebRobot {
      */
     waitCaptcha() {
         return this.works([
-            [w => this.findElements(By.xpath(Sipd.CAPTCHA_CONTAINER))],
+            [w => this.findElements(By.xpath(Core.CAPTCHA_CONTAINER))],
             [w => this.waitSolvedCaptcha(w.getRes(0)[0]), w => w.getRes(0).length],
         ]);
     }
@@ -454,7 +454,7 @@ class Sipd extends WebRobot {
                         [x => container.findElements(By.xpath('.//input[@data-index]'))],
                         [x => new Promise((resolve, reject) => {
                             let fulfilled = true;
-                            const q = new Queue(x.getRes(0), digit => {
+                            const q = new work.Queue(x.getRes(0), digit => {
                                 digit.getAttribute('value')
                                     .then(val => {
                                         if (!val) {
@@ -491,7 +491,7 @@ class Sipd extends WebRobot {
      */
     captchaImage() {
         return this.works([
-            [w => this.findElements(By.xpath(Sipd.CAPTCHA_CONTAINER))],
+            [w => this.findElements(By.xpath(Core.CAPTCHA_CONTAINER))],
             [w => new Promise((resolve, reject) => {
                 const f = () => {
                     w.getRes(0)[0].findElements(By.xpath('.//img'))
@@ -517,15 +517,15 @@ class Sipd extends WebRobot {
      * @returns {Promise<any>}
      */
     solveCaptcha(code) {
-        code = SipdUtil.pickNumber(code);
+        code = Util.pickNumber(code);
         return this.works([
-            [w => this.findElements(By.xpath(Sipd.CAPTCHA_CONTAINER))],
+            [w => this.findElements(By.xpath(Core.CAPTCHA_CONTAINER))],
             [w => w.getRes(0)[0].findElements(By.xpath('.//input[@data-index]')), w => w.getRes(0).length],
             [w => Promise.resolve(w.getRes(1).length === code.length), w => w.getRes(0).length],
             [w => Promise.resolve(this.debug(dtag)(_('Solving captcha using %code%...', {code}))),
                 w => w.getRes(2)],
             [w => new Promise((resolve, reject) => {
-                const q = new Queue(w.getRes(1), el => {
+                const q = new work.Queue(w.getRes(1), el => {
                     this.works([
                         [x => el.getAttribute('data-index')],
                         [x => el.sendKeys(code.substr(parseInt(x.getRes(0)), 1))],
@@ -546,41 +546,9 @@ class Sipd extends WebRobot {
      */
     reloadCaptcha() {
         return this.works([
-            [w => this.findElements(By.xpath(Sipd.CAPTCHA_CONTAINER))],
+            [w => this.findElements(By.xpath(Core.CAPTCHA_CONTAINER))],
             [w => w.getRes(0)[0].findElements(By.xpath('.//div[@class="custom-tippy"]')), w => w.getRes(0).length],
             [w => w.getRes(1)[0].click(), w => w.getRes(0).length],
-        ]);
-    }
-
-    /**
-     * Navigate to SIPD Penatausahaan main page.
-     *
-     * @returns {Promise<any>}
-     */
-    gotoPenatausahaan() {
-        return this.works([
-            [w => this.driver.getCurrentUrl()],
-            [w => Promise.resolve(w.getRes(0).indexOf('landing') > 0)],
-            [w => this.waitAndClick(By.xpath('//h1[text()="INFORMASI KEUANGAN DAERAH"]/../button[text()="Selengkapnya"]')), w => w.getRes(1)],
-            [w => this.waitAndClick(By.xpath('//div/p[text()="Penatausahaan Keuangan Daerah"]/../../button[text()="Pilih Modul Ini"]')), w => w.getRes(1)],
-            [w => this.waitAndClick(By.xpath('//div/p[text()="SIPD RI"]/../../button[text()="Masuk"]')), w => w.getRes(1)],
-            [w => this.driver.getWindowHandle(), w => w.getRes(1)],
-            [w => this.driver.getAllWindowHandles(), w => w.getRes(1)],
-            [w => new Promise((resolve, reject) => {
-                const handle = w.getRes(5);
-                const handles = w.getRes(6);
-                if (handles.indexOf(handle) >= 0) {
-                    handles.splice(handles.indexOf(handle), 1);
-                }
-                if (handles.length) {
-                    resolve(handles[0]);
-                } else {
-                    reject(SipdOperationError.create('No opened window'));
-                }
-            }), w => w.getRes(1)],
-            [w => this.driver.switchTo().window(w.getRes(7)), w => w.getRes(1)],
-            [w => this.driver.executeScript(this.getPageScript()), w => w.getRes(1)],
-            [w => this.waitPage()],
         ]);
     }
 
@@ -593,7 +561,7 @@ class Sipd extends WebRobot {
         return this.works([
             [w => this.waitForPresence(By.xpath('//div[@id="cf-error-details"]/header/h1'), {timeout: this.wait})],
             [w => this.getText([By.xpath('.//span[@class="inline-block"]'), By.xpath('.//span[@class="code-label"]')], w.getRes(0)), w => w.getRes(0)],
-            [w => Promise.reject(SipdOperationError.create('Cloudflare: %status% (%message%)',
+            [w => Promise.reject(OperationError.create('Cloudflare: %status% (%message%)',
                 {status: w.getRes(1)[0], message: w.getRes(1)[1]})), w => w.getRes(0)],
         ]);
     }
@@ -607,7 +575,7 @@ class Sipd extends WebRobot {
         return this.works([
             [w => this.driver.getTitle()],
             [w => this.getText([By.id('ip')]), w => w.getRes(0)?.includes('RateLimit')],
-            [w => Promise.reject(SipdOperationError.create('RateLimit: %ip% is hit by rate limiting',
+            [w => Promise.reject(OperationError.create('RateLimit: %ip% is hit by rate limiting',
                 {ip: w.getRes(1)[0]?.substr(w.getRes(1)[0]?.indexOf(':'))})),
                 w => w.getRes(0)?.includes('RateLimit')],
         ]);
@@ -634,7 +602,7 @@ class Sipd extends WebRobot {
                 .then(() => {
                     if (restart) {
                         if (count > restartCount) {
-                            reject(SipdOperationError.create('Too many retry while opening SIPD Penatausahaan'));
+                            reject(OperationError.create('Too many retry while opening SIPD Penatausahaan'));
                         } else {
                             setTimeout(() => f(), this.opdelay);
                         }
@@ -657,7 +625,7 @@ class Sipd extends WebRobot {
         return this.works([
             [w => this.waitForPresence(By.xpath('//h1[contains(@class,"css-n-ca-jf-qawac") and text()="Maintenance"]'), {timeout: this.wait})],
             [w => this.waitForPresence(By.xpath('//div[contains(@class,"chakra-modal__body")]/*/*[contains(text(),"Pemeliharaan")]'), {timeout: this.wait})],
-            [w => Promise.reject(SipdOperationError.create('SIPD Penatausahaan is in maintenance')), w => w.getRes(0) || w.getRes(1)],
+            [w => Promise.reject(OperationError.create('SIPD Penatausahaan is in maintenance')), w => w.getRes(0) || w.getRes(1)],
         ]);
     }
 
@@ -670,14 +638,14 @@ class Sipd extends WebRobot {
      */
     isContinueable(err, secured = true) {
         return this.works([
-            [w => Promise.reject(SipdOperationError.create('Window has been closed')),
+            [w => Promise.reject(OperationError.create('Window has been closed')),
                 w => err && (err instanceof error.NoSuchWindowError || err instanceof error.NoSuchSessionError)],
             [w => this.isWafError()],
             [w => this.isRateLimited()],
             [w => this.isNeedReloading()],
             [w => this.isInMaintenance()],
             [w => this.isLoggedIn(false), w => secured],
-            [w => Promise.reject(SipdOperationError.create('Not logged in')), w => secured && !w.getRes(3)],
+            [w => Promise.reject(OperationError.create('Not logged in')), w => secured && !w.getRes(3)],
         ]);
     }
 
@@ -689,7 +657,7 @@ class Sipd extends WebRobot {
     isLoggedIn(wait = true) {
         return this.works([
             [w => this.waitLoader(), w => wait],
-            [w => this.findElements(By.xpath(Sipd.LOGIN_FORM))],
+            [w => this.findElements(By.xpath(Core.LOGIN_FORM))],
             [w => Promise.resolve(w.getRes(1).length > 0 ? false : true)],
         ]);
     }
@@ -704,7 +672,7 @@ class Sipd extends WebRobot {
             [w => this.getMessages()],
             [w => new Promise((resolve, reject) => {
                 let error;
-                /** @type {SipdBridgeMessage[]} */
+                /** @type {BridgeMessage[]} */
                 const messages = w.getRes(0);
                 for (const m of messages) {
                     this.debug(dtag)(_('Message: %message%', {message: m.message}));
@@ -720,7 +688,7 @@ class Sipd extends WebRobot {
                     }
                 }
                 if (error) {
-                    return reject(SipdOperationError.create('SIPD Penatausahaan is experiencing problem: %error%', {error}));
+                    return reject(OperationError.create('SIPD Penatausahaan is experiencing problem: %error%', {error}));
                 }
                 resolve();
             }), w => w.getRes(0).length],
@@ -768,7 +736,7 @@ class Sipd extends WebRobot {
      * @param {string|string[]} button
      * @returns {Promise<boolean>}
      */
-    doDismissModal(button = ['Mengerti', 'Lewati', 'Nanti saja']) {
+    doDismissModal(button = ['Mengerti', 'Lewati', 'Nanti saja', 'Saya Mengerti']) {
         const dismiss = (Array.isArray(button) ? button : [button])
             .map(a => `text()="${a}"`)
             .join(' or ');
@@ -790,7 +758,7 @@ class Sipd extends WebRobot {
      */
     doDismiss(elements, clicker) {
         return new Promise((resolve, reject) => {
-            const q = new Queue([...(Array.isArray(elements) ? elements : [elements])], el => {
+            const q = new work.Queue([...(Array.isArray(elements) ? elements : [elements])], el => {
                 this.works([
                     [w => this.waitForPresence(el, {timeout: this.wait})],
                     [w => this.click(clicker), w => w.getRes(0)],
@@ -816,11 +784,11 @@ class Sipd extends WebRobot {
             [w => el.getAttribute('aria-controls')],
             [w => this.findElement(By.id(w.getRes(1))), w => w.getRes(1)],
             [w => w.getRes(2).findElements(By.xpath(`.//*[contains(.,"${value}")]`)), w => w.getRes(1)],
-            [w => Promise.reject(SipdOperationError.create(message ? message : 'Select choice %value% is unavailable', {value})),
+            [w => Promise.reject(OperationError.create(message ? message : 'Select choice %value% is unavailable', {value})),
                 w => w.getRes(1) && w.getRes(3).length === 0],
             [w => w.getRes(3)[0].click(), w => w.getRes(1) && w.getRes(3).length],
             [w => this.getHtml(el), w => !w.getRes(1)],
-            [w => Promise.reject(SipdOperationError.create('Select %select% has no option', {select: this.truncate(w.getRes(6))})),
+            [w => Promise.reject(OperationError.create('Select %select% has no option', {select: this.truncate(w.getRes(6))})),
                 w => !w.getRes(1)],
         ]);
     }
@@ -955,7 +923,7 @@ class Sipd extends WebRobot {
      * @returns {Promise<any>}
      */
     waitPageLoad() {
-        return this.waitForPresence(By.xpath(`//div[@class="${Sipd.ANIMATE_PULSE}"]`), {presence: false, timeout: 0});
+        return this.waitForPresence(By.xpath(`//div[@class="${Core.ANIMATE_PULSE}"]`), {presence: false, timeout: 0});
     }
 
     /**
@@ -966,7 +934,7 @@ class Sipd extends WebRobot {
      * @returns {Promise<any>}
      */
     waitSpinner(el, spinner = null) {
-        return this.waitForPresence({el, data: spinner ?? Sipd.ANIMATE_SPIN}, {presence: false, timeout: 0});
+        return this.waitForPresence({el, data: spinner ?? Core.ANIMATE_SPIN}, {presence: false, timeout: 0});
     }
 
     /**
@@ -1086,7 +1054,7 @@ class Sipd extends WebRobot {
             }), w => w.getRes(3) === true],
             [w => Promise.resolve(options.sres = this.truncate(options.sres)),
                 w => typeof options.sres === 'string'],
-            [w => Promise.reject(SipdOperationError.create('Expecting %target% to be %state%, but got login form instead',
+            [w => Promise.reject(OperationError.create('Expecting %target% to be %state%, but got login form instead',
                 {target, state: _(options.presence ? 'present' : 'gone')})),
                 w => res && options.secured && !w.getRes(1)],
             [w => Promise.resolve(res)],
@@ -1147,7 +1115,7 @@ class Sipd extends WebRobot {
                 const f = () => {
                     restart = false;
                     let res, level = 0, length = menus.length;
-                    const q = new Queue([...menus], menu => {
+                    const q = new work.Queue([...menus], menu => {
                         let root, parent = res ?? this.driver;
                         const last = ++level === length;
                         switch (level) {
@@ -1165,9 +1133,9 @@ class Sipd extends WebRobot {
                         this.works([
                             [w => this.findMenu(parent, root, menu, level, logged)],
                             [w => this.isLoggedIn(false), w => !w.getRes(0)],
-                            [w => Promise.reject(SipdOperationError.create('Unable to find menu %menu%', {menu})),
+                            [w => Promise.reject(OperationError.create('Unable to find menu %menu%', {menu})),
                                 w => !w.getRes(0) && w.getRes(1)],
-                            [w => Promise.reject(SipdOperationError.create('Unable to find menu %menu%, session logged-out', {menu})),
+                            [w => Promise.reject(OperationError.create('Unable to find menu %menu%, session logged-out', {menu})),
                                 w => !w.getRes(0)],
                         ])
                         .then(state => {
@@ -1216,7 +1184,7 @@ class Sipd extends WebRobot {
                 [w => Promise.resolve(this.debug(dtag)(_('Menu level %level% %selector%', {level, selector}))), w => res && logged],
             ])
             .then(() => resolve(res))
-            .catch(err => reject(SipdOperationError.create('Unable to navigate to menu %menu%: %message%',
+            .catch(err => reject(OperationError.create('Unable to navigate to menu %menu%: %message%',
                 {menu: title, message: err instanceof Error ? err.message : err})));
         });
     }
@@ -1230,7 +1198,7 @@ class Sipd extends WebRobot {
     subPageNav(...subs) {
         return this.works([
             [w => new Promise((resolve, reject) => {
-                const q = new Queue([...subs], nav => {
+                const q = new work.Queue([...subs], nav => {
                     this.findSubPageMenu(nav)
                         .then(() => q.next())
                         .catch(err => reject(err));
@@ -1263,7 +1231,7 @@ class Sipd extends WebRobot {
                 [w => Promise.reject(_('session logged-out')), w => w.getRes(0).length === 0 && !w.getRes(3)],
             ])
             .then(() => resolve(res))
-            .catch(err => reject(SipdOperationError.create('Unable to navigate to sub page %page%: %message%',
+            .catch(err => reject(OperationError.create('Unable to navigate to sub page %page%: %message%',
                 {page: nav, message: err instanceof Error ? err.message : err})));
         });
     }
@@ -1304,7 +1272,7 @@ class Sipd extends WebRobot {
             return this.works([
                 [w => this.driver.getPageSource()],
                 [w => Promise.resolve(this.saveFile(this.genFilename(this.options.snapshotdir,
-                    `${name ? name + '-' : ''}${Util.formatDate(new Date(), 'yyyyMMddHHmmsszzz')}.html`), w.getRes(0)))],
+                    `${name ? name + '-' : ''}${formatDate(new Date(), 'yyyyMMddHHmmsszzz')}.html`), w.getRes(0)))],
             ]);
         } else {
             return Promise.resolve();
@@ -1509,4 +1477,4 @@ class Sipd extends WebRobot {
     static get MENU_BANTUAN() { return 'bantuan' }
 }
 
-module.exports = Sipd;
+module.exports = Core;

@@ -22,29 +22,29 @@
  * SOFTWARE.
  */
 
-const Queue = require('@ntlab/work/queue');
-const SipdQueue = require('../queue');
-const SipdSession = require('../session');
-const { SipdBridgeHandler } = require('.');
+const work = require('@ntlab/work');
+const Queue = require('../queue');
+const Session = require('../session');
+const { BridgeHandler } = require('.');
 
 /**
- * Sipd bridge for utility handling.
+ * Bridge which handles utility commands.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridgeUtil extends SipdBridgeHandler {
+class BridgeUtil extends BridgeHandler {
 
     /**
      * Get captcha images.
      *
-     * @param {SipdSession} sess Session object
+     * @param {Session} sess Session object
      * @param {number} count Number of captcha to fetch
      * @returns {Promise<any>}
      */
     _getCaptchas(sess, count) {
         return new Promise((resolve, reject) => {
             const sequences = Array.from({length: count}, (v, i) => i + 1);
-            const q = new Queue(sequences, async (seq) => {
+            const q = new work.Queue(sequences, async (seq) => {
                 const res = await sess.captchaImage();
                 if (res) {
                     sess.saveCaptcha(res);
@@ -59,7 +59,7 @@ class SipdBridgeUtil extends SipdBridgeHandler {
     /**
      * Do fetch captcha task.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     fetchCaptcha(queue) {
@@ -91,4 +91,4 @@ class SipdBridgeUtil extends SipdBridgeHandler {
     }
 }
 
-module.exports = SipdBridgeUtil;
+module.exports = BridgeUtil;

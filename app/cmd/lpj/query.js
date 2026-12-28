@@ -22,15 +22,15 @@
  * SOFTWARE.
  */
 
-const SipdCmd = require('..');
-const SipdQueue = require('../../queue');
+const Cmd = require('..');
+const Queue = require('../../queue');
 
 /**
  * Handle LPJ query.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdCmdLpjQuery extends SipdCmd {
+class LpjQuery extends Cmd {
 
     consume(payload) {
         let result;
@@ -40,7 +40,7 @@ class SipdCmdLpjQuery extends SipdCmd {
         for (const item of items) {
             const [res, queue] = this.dequeue.createQueue({
                 mode: this.mode,
-                type: SipdQueue.QUEUE_LPJ_QUERY,
+                type: Queue.QUEUE_LPJ_QUERY,
                 data: item,
                 callback: socket?.callback,
             });
@@ -63,4 +63,4 @@ class SipdCmdLpjQuery extends SipdCmd {
     }
 }
 
-module.exports = SipdCmdLpjQuery;
+module.exports = LpjQuery;

@@ -22,24 +22,25 @@
  * SOFTWARE.
  */
 
-const SipdSppSession = require('../session/spp');
-const SipdUtil = require('../sipd/util');
-const { SipdBridgeHandler } = require('.');
-const { SipdRole } = require('../sipd/role');
+const Queue = require('../queue');
+const SppSession = require('../session/spp');
+const Util = require('../core/util');
+const { BridgeHandler } = require('.');
+const { Role } = require('../role');
 
 /**
- * Sipd bridge for SPP handling.
+ * Bridge which handles SPP commands.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridgeSpp extends SipdBridgeHandler {
+class BridgeSpp extends BridgeHandler {
 
     alwaysEditRekanan = false
 
     /**
      * Transform processing result.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @param {object} result Processing result
      * @returns any[]
      */
@@ -73,7 +74,7 @@ class SipdBridgeSpp extends SipdBridgeHandler {
     /**
      * Do create SPP task.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     createSpp(queue) {
@@ -81,21 +82,21 @@ class SipdBridgeSpp extends SipdBridgeHandler {
             queue,
             works: [
                 // --- BP ---
-                ['bp', w => this.bridge.doAs(SipdRole.BP)],
+                ['bp', w => this.bridge.doAs(Role.BP)],
                 ['bp-login', w => w.bp.login()],
                 ['bp-rekanan', w => w.bp.createRekanan(queue, this.alwaysEditRekanan)],
                 ['bp-spp', w => w.bp.createSpp(queue)],
                 // --- PPK ---
-                ['ppk', w => this.bridge.doAs(SipdRole.PPK)],
+                ['ppk', w => this.bridge.doAs(Role.PPK)],
                 ['ppk-login', w => w.ppk.login()],
                 ['ppk-verif-spp', w => w.ppk.verifikasiSpp(queue)],
                 // --- PA ---
-                ['pa', w => this.bridge.doAs(SipdRole.PA)],
+                ['pa', w => this.bridge.doAs(Role.PA)],
                 ['pa-login', w => w.pa.login()],
                 ['pa-setuju-spm', w => w.pa.verifikasiSpm(queue)],
                 ['pa-cek-sp2d', w => w.pa.checkSp2d(queue)],
             ],
-            session: SipdSppSession,
+            session: SppSession,
             onResult: this._onResult,
         });
     }
@@ -103,11 +104,11 @@ class SipdBridgeSpp extends SipdBridgeHandler {
     /**
      * Do query SPP task.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     querySpp(queue) {
-        let type = SipdUtil.pickNrLs(queue.getMappedData('info.check'));
+        let type = Util.pickNrLs(queue.getMappedData('info.check'));
         switch (type) {
             case 'SP2D':
                 // no break
@@ -134,17 +135,17 @@ class SipdBridgeSpp extends SipdBridgeHandler {
         return this.bridge.processQueue({
             queue,
             works: [
-                ['bp', w => this.bridge.doAs(SipdRole.BP)],
+                ['bp', w => this.bridge.doAs(Role.BP)],
                 ['bp-login', w => w.bp.login()],
                 ['bp-cek-spp', w => w.bp.checkSpp(queue, {exist: true})],
                 ['bp-cek-spm', w => w.bp.checkSpm(queue, {exist: true})],
                 ['bp-cek-sp2d', w => w.bp.checkSp2d(queue, {exist: type === 'SP2D'})],
             ],
             sorter,
-            session: SipdSppSession,
+            session: SppSession,
             onResult: this._onResult,
         });
     }
 }
 
-module.exports = SipdBridgeSpp;
+module.exports = BridgeSpp;

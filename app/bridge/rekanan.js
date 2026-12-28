@@ -22,35 +22,35 @@
  * SOFTWARE.
  */
 
-const SipdQueue = require('../queue');
-const SipdRekananSession = require('../session/rekanan');
-const { SipdBridgeHandler } = require('.');
-const { SipdRole } = require('../sipd/role');
+const Queue = require('../queue');
+const RekananSession = require('../session/rekanan');
+const { BridgeHandler } = require('.');
+const { Role } = require('../role');
 
 /**
- * SIPD bridge for common handling.
+ * Bridge which handles partner commands.
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdBridgeRekanan extends SipdBridgeHandler {
+class BridgeRekanan extends BridgeHandler {
 
     /**
      * Query for partner.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      * @returns {Promise<any>}
      */
     queryRekanan(queue) {
         return this.bridge.processQueue({
             queue,
             works: [
-                ['bp', w => this.bridge.doAs(SipdRole.BP)],
+                ['bp', w => this.bridge.doAs(Role.BP)],
                 ['bp-login', w => w.bp.login()],
                 ['bp-rekanan', w => w.bp.listRekanan(queue)],
             ],
-            session: SipdRekananSession,
+            session: RekananSession,
         });
     }
 }
 
-module.exports = SipdBridgeRekanan;
+module.exports = BridgeRekanan;

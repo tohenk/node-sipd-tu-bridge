@@ -27,19 +27,18 @@ const Cmd = require('@ntlab/ntlib/cmd');
 const Api = require('./api');
 const CaptchaSolver = require('./solver');
 const Configuration = require('./configuration');
-const SipdBridgeCommon = require('./bridge/common');
-const SipdBridgeRekanan = require('./bridge/rekanan');
-const SipdBridgeLpj = require('./bridge/lpj');
-const SipdBridgeSpp = require('./bridge/spp');
-const SipdBridgeUtil = require('./bridge/util');
-const SipdCmd = require('./cmd');
-const SipdLogger = require('./sipd/logger');
-const SipdQueue = require('./queue');
-const SipdUtil = require('./sipd/util');
-const Queue = require('@ntlab/work/queue');
-const Work = require('@ntlab/work/work');
-const { SipdBridge } = require('./bridge');
-const { SipdError } = require('./sipd/error');
+const BridgeCommon = require('./bridge/common');
+const BridgeRekanan = require('./bridge/rekanan');
+const BridgeLpj = require('./bridge/lpj');
+const BridgeSpp = require('./bridge/spp');
+const BridgeUtil = require('./bridge/util');
+const XCmd = require('./cmd');
+const Logger = require('./core/logger');
+const Queue = require('./queue');
+const Util = require('./core/util');
+const work = require('@ntlab/work');
+const { Bridge } = require('./bridge');
+const { GeneralError } = require('./core/error');
 const { Socket } = require('socket.io');
 const _ = require('@ntlab/ntlib/translator');
 
@@ -60,7 +59,7 @@ class App {
 
     /** @type {Configuration} */
     config = {}
-    /** @type {SipdBridge[]} */
+    /** @type {Bridge[]} */
     bridges = []
     /** @type {Socket[]} */
     sockets = []
@@ -107,9 +106,9 @@ class App {
      * @returns {this}
      */
     initializeLogger() {
-        SipdLogger.onLogs = (tag, logs) => {
+        Logger.onLogs = (tag, logs) => {
             if (this.api) {
-                if (tag === SipdLogger.LOG_ACTIVITY) {
+                if (tag === Logger.LOG_ACTIVITY) {
                     this.api.notify('activity', {time: Date.now(), logs});
                 } else {
                     const bridge = this.bridges.find(b => b.name === tag);
@@ -136,7 +135,7 @@ class App {
      * Create queue processor (aka. dequeuer).
      */
     createDequeuer() {
-        this.dequeue = SipdQueue.createDequeuer();
+        this.dequeue = Queue.createDequeuer();
         this.dequeue.setInfo({
             version: this.VERSION,
             ready: () => this.ready ? 'Yes' : 'No',
@@ -149,7 +148,7 @@ class App {
                 if (data.id) {
                     queue.id = data.id;
                 }
-                res = SipdQueue.addQueue(queue);
+                res = Queue.addQueue(queue);
                 if (res && res.success) {
                     console.log(_('📦 %queue%: %info%', {queue: queue.type.toUpperCase(), info: queue.info ?? '\u2014'}));
                 }
@@ -157,14 +156,14 @@ class App {
             return [res, queue];
         }
         /**
-         * @param {SipdQueue} queue
+         * @param {Queue} queue
          */
         this.dequeue.setMaps = queue => {
             if (!queue.mode) {
-                throw SipdError.create('Unable to set maps on queue without mode');
+                throw GeneralError.create('Unable to set maps on queue without mode');
             }
             if (this.config.maps[queue.mode] === undefined) {
-                throw SipdError.create('Queue map %mode% is not loaded', {mode: queue.mode});
+                throw GeneralError.create('Queue map %mode% is not loaded', {mode: queue.mode});
             }
             queue.maps = this.config.maps[queue.mode];
             queue.info = queue.getMappedData('info.title');
@@ -211,7 +210,7 @@ class App {
                     config.session = 's' + this.sessions[id][browser];
                 }
             }
-            const bridge = new SipdBridge(name, config);
+            const bridge = new Bridge(name, config);
             bridge.year = config.year;
             bridge.onState = () => this.handleNotify();
             for (const mode of ['*', Configuration.BRIDGE_LPJ, Configuration.BRIDGE_SPP, Configuration.BRIDGE_UTIL]) {
@@ -221,17 +220,17 @@ class App {
                 switch (mode) {
                     case '*':
                         bridge
-                            .addHandler(SipdBridgeCommon)
-                            .addHandler(SipdBridgeRekanan);
+                            .addHandler(BridgeCommon)
+                            .addHandler(BridgeRekanan);
                         break;
                     case Configuration.BRIDGE_SPP:
-                        bridge.addHandler(SipdBridgeSpp);
+                        bridge.addHandler(BridgeSpp);
                         break;
                     case Configuration.BRIDGE_LPJ:
-                        bridge.addHandler(SipdBridgeLpj);
+                        bridge.addHandler(BridgeLpj);
                         break;
                     case Configuration.BRIDGE_UTIL:
-                        bridge.addHandler(SipdBridgeUtil);
+                        bridge.addHandler(BridgeUtil);
                         break;
                 }
             }
@@ -294,9 +293,9 @@ class App {
                             return next();
                         }
                     }
-                    SipdLogger.activity(dtag)(_('Client %id% is using invalid authorization',
+                    Logger.activity(dtag)(_('Client %id% is using invalid authorization',
                         {id: socket.id}));
-                    next(SipdError.create('Invalid authorization'));
+                    next(GeneralError.create('Invalid authorization'));
                 });
             }
             if (this.ui) {
@@ -309,7 +308,7 @@ class App {
         http.listen(port, () => {
             console.log(_('Application ready on port %port%...', {port}));
             const selfTests = this.bridges.map(bridge => [s => bridge.selfTest()]);
-            Work.works(selfTests)
+            work.Work.works(selfTests)
                 .then(() => {
                     if (Cmd.get('noop')) {
                         console.log(_('Bridge ready, queuing only...'));
@@ -332,10 +331,10 @@ class App {
     /**
      * Create profile directory clean queue.
      *
-     * @returns {import('./queue').SipdQueueResult}
+     * @returns {import('./queue').QueueResult}
      */
     createCleanQueue() {
-        return this.dequeue.createQueue({type: SipdQueue.QUEUE_CLEAN, data: {dir: this.config.profiledir}})[0];
+        return this.dequeue.createQueue({type: Queue.QUEUE_CLEAN, data: {dir: this.config.profiledir}})[0];
     }
 
     /**
@@ -347,12 +346,12 @@ class App {
             [Configuration.BRIDGE_SPP]: 'spp',
             [Configuration.BRIDGE_UTIL]: 'util',
         }
-        SipdCmd.setApp(this).register();
+        XCmd.setApp(this).register();
         for (const [mode, prefix] of Object.entries(prefixes)) {
             if (this.config.mode && this.config.mode !== mode) {
                 continue;
             }
-            SipdCmd
+            XCmd
                 .register(mode, prefix, prefix, true)
                 .register(mode, prefix, 'all', true);
         }
@@ -411,7 +410,7 @@ class App {
     doSppOp(...args) {
         let command = 'spp:query', data = {}, opts = {}, error;
         if (args.length === 2) {
-            const queue = SipdQueue.createWithMap(this.config.maps[Configuration.BRIDGE_SPP]);
+            const queue = Queue.createWithMap(this.config.maps[Configuration.BRIDGE_SPP]);
             data[queue.getMap('info.role')] = args[0];
             data[queue.getMap('info.check')] = args[1];
             opts.outdir = this.config.outdir;
@@ -429,12 +428,12 @@ class App {
     doLpjOp(...args) {
         let command = 'lpj:list', data = {}, opts = {}, error;
         if (args.length === 2) {
-            const queue = SipdQueue.createWithMap(this.config.maps[Configuration.BRIDGE_LPJ]);
+            const queue = Queue.createWithMap(this.config.maps[Configuration.BRIDGE_LPJ]);
             data[queue.getMap('info.role')] = args[0];
             const date = args[1].split('~');
             if (date.length === 2) {
-                data['LPJ_START'] = SipdUtil.getDate(date[0]);
-                data['LPJ_END'] = SipdUtil.getDate(date[1]);
+                data['LPJ_START'] = Util.getDate(date[0]);
+                data['LPJ_END'] = Util.getDate(date[1]);
                 opts.outdir = this.config.outdir;
             } else {
                 error = 'Date range required, eg. 2026-01-01~2026-01-31!';
@@ -460,7 +459,7 @@ class App {
                 break;
             case 'rekanan':
                 if (args.length) {
-                    const queue = SipdQueue.createWithMap(this.config.maps[Configuration.BRIDGE_UTIL]);
+                    const queue = Queue.createWithMap(this.config.maps[Configuration.BRIDGE_UTIL]);
                     data[queue.getMap('info.jenis')] = 'orang';
                     data[queue.getMap('info.role')] = args[0];
                     if (args.length > 1) {
@@ -498,7 +497,7 @@ class App {
                         this.dequeue.loadQueue(this.config.saveQueue);
                     }
                     if (this.payload) {
-                        const queue = SipdCmd.get(this.payload.command)
+                        const queue = XCmd.get(this.payload.command)
                             .consume(this.payload.params || {});
                         const closeOnCompleteOrError = q => {
                             if (q.id === queue.id && (this.config.autoClose === undefined || this.config.autoClose)) {
@@ -519,7 +518,7 @@ class App {
                 }
             } else {
                 if (now - this.startTime > readinessTimeout) {
-                    throw SipdError.create('Bridge is not ready within %seconds%s timeout', {secods: readinessTimeout / 1000});
+                    throw GeneralError.create('Bridge is not ready within %seconds%s timeout', {secods: readinessTimeout / 1000});
                 }
             }
         }, 1000);
@@ -530,16 +529,16 @@ class App {
      * Register queue consumers.
      */
     registerConsumers() {
-        const { SipdBridgeConsumer, SipdCallbackConsumer, SipdCleanerConsumer, SipdBlackholeConsumer } = SipdQueue.CONSUMERS;
+        const { BridgeConsumer, CallbackConsumer, CleanerConsumer, BlackholeConsumer } = Queue.CONSUMERS;
         const consumers = [
-            new SipdCleanerConsumer(this.PRIO_FIRST),
-            new SipdCallbackConsumer(this.PRIO_FIRST),
+            new CleanerConsumer(this.PRIO_FIRST),
+            new CallbackConsumer(this.PRIO_FIRST),
         ];
         if (Cmd.get('queue') && this.config.ignoreQueue) {
-            consumers.push(new SipdBlackholeConsumer(this.PRIO_NORMAL));
+            consumers.push(new BlackholeConsumer(this.PRIO_NORMAL));
         } else {
             for (const bridge of this.bridges) {
-                consumers.push(new SipdBridgeConsumer(bridge, bridge.accepts ? this.PRIO_ABOVE : this.PRIO_NORMAL));
+                consumers.push(new BridgeConsumer(bridge, bridge.accepts ? this.PRIO_ABOVE : this.PRIO_NORMAL));
             }
         }
         this.dequeue.setConsumer(consumers);
@@ -552,7 +551,7 @@ class App {
      */
     handleConnection(socket) {
         console.log(_('Client connected: %id%', {id: socket.id}));
-        SipdCmd.handle(socket);
+        XCmd.handle(socket);
     }
 
     /**
@@ -567,7 +566,7 @@ class App {
     /**
      * Handle bridge notification.
      *
-     * @param {SipdQueue} queue Queue
+     * @param {Queue} queue Queue
      */
     handleNotify(queue) {
         let captcha = 0;
@@ -581,7 +580,7 @@ class App {
                             [w => bridge.getCaptcha()],
                             [w => new Promise((resolve, reject) => {
                                 const captchas = Object.entries(w.getRes(0));
-                                const q = new Queue(captchas, captcha => {
+                                const q = new work.Queue(captchas, captcha => {
                                     const [sess, img] = captcha;
                                     const works = [
                                         ...this.solver(img, {dir: path.join(this.config.workdir, this.config.tmpdirname)}),
@@ -611,7 +610,7 @@ class App {
             }
         }
         if (this.api && queue) {
-            if (queue.status === SipdQueue.STATUS_ERROR) {
+            if (queue.status === Queue.STATUS_ERROR) {
                 this.api.notify('error');
             }
             this.api.notify('queue');

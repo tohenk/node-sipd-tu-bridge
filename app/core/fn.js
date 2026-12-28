@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 
-const SipdUtil = require('./util');
+const Util = require('./util');
 
 /**
  * @callback NormalizerFunction
@@ -41,7 +41,7 @@ const SipdUtil = require('./util');
  *
  * @author Toha <tohenk@yahoo.com>
  */
-class SipdFn {
+class Fn {
 
     /**
      * Value normalizer functions.
@@ -72,7 +72,7 @@ class SipdFn {
      *
      * @param {string} name Normalizer name
      * @param {NormalizerFunction} fn Normalizer handler
-     * @returns {typeof SipdFn}
+     * @returns {typeof Fn}
      */
     static setNormalizer(name, fn) {
         if (this.normalizers[name] === undefined) {
@@ -86,7 +86,7 @@ class SipdFn {
      *
      * @param {string} name Stringable name
      * @param {StringableFunction} fn Stringable handler
-     * @returns {typeof SipdFn}
+     * @returns {typeof Fn}
      */
     static setStringable(name, fn) {
         if (this.stringables[name] === undefined) {
@@ -97,32 +97,32 @@ class SipdFn {
 }
 
 const normalizers = {
-    default: value => typeof value === 'string' ? SipdUtil.getSafeStr(value) : value,
+    default: value => typeof value === 'string' ? Util.getSafeStr(value) : value,
     nama: value => {
         if (typeof value === 'string') {
-            value = SipdUtil.getSafeStr(value);
+            value = Util.getSafeStr(value);
             if (value.includes('\n')) {
                 value = value.split('\n')[0];
             }
         }
         return value;
     },
-    nom: value => parseFloat(SipdUtil.pickCurr(value)),
-    nr: value => SipdUtil.pickNumber(value),
-    num: value => parseInt(SipdUtil.pickNumber(value)),
-    ref: value => SipdUtil.pickNr(value),
-    tgl: value => SipdUtil.getDate(value),
+    nom: value => parseFloat(Util.pickCurr(value)),
+    nr: value => Util.pickNumber(value),
+    num: value => parseInt(Util.pickNumber(value)),
+    ref: value => Util.pickNr(value),
+    tgl: value => Util.getDate(value),
 }
 const stringables = {
     default: value => value.toString(),
-    nom: value => SipdUtil.fmtCurr(value),
-    tgl: value => SipdUtil.dateSerial(value),
+    nom: value => Util.fmtCurr(value),
+    tgl: value => Util.dateSerial(value),
 }
 for (const [normalizer, fn] of Object.entries(normalizers)) {
-    SipdFn.setNormalizer(normalizer, fn);
+    Fn.setNormalizer(normalizer, fn);
 }
 for (const [stringable, fn] of Object.entries(stringables)) {
-    SipdFn.setStringable(stringable, fn);
+    Fn.setStringable(stringable, fn);
 }
 
-module.exports = SipdFn;
+module.exports = Fn;
