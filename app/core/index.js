@@ -256,6 +256,7 @@ class Core extends WebRobot {
                 spinner: true,
                 prefillCallback: () => this.works([
                     [w => this.driver.executeScript('SipdBridge?.dismissStatuses()')],
+                    [w => this.doDismissModal({heading: 'h4', dismiss: './/button/span/span[text()="Batalkan"]/../..'})],
                     [w => this.waitCaptcha()],
                 ]),
             }
@@ -751,17 +752,33 @@ class Core extends WebRobot {
     /**
      * Do dismiss modal.
      *
-     * @param {string|string[]} button
+     * @param {object} options
+     * @param {string} options.heading
+     * @param {By} options.dismiss
+     * @param {string|string[]} options.buttons
      * @returns {Promise<boolean>}
      */
-    doDismissModal(button = ['Mengerti', 'Lewati', 'Nanti saja', 'Saya Mengerti']) {
-        const dismiss = (Array.isArray(button) ? button : [button])
-            .map(a => `text()="${a}"`)
-            .join(' or ');
+    doDismissModal(options) {
+        options = options || {};
+        if (!options.heading) {
+            options.heading = 'h2';
+        }
+        if (!options.dismiss && !options.buttons) {
+            options.buttons = ['Mengerti', 'Lewati', 'Nanti saja', 'Saya Mengerti'];
+        }
+        if (!options.dismiss) {
+            const dismiss = (Array.isArray(options.buttons) ? options.buttons : [options.buttons])
+                .map(a => `text()="${a}"`)
+                .join(' or ');
+            options.dismiss = `.//button[${dismiss}]`;
+        }
+        if (typeof options.dismiss === 'string') {
+            options.dismiss = By.xpath(options.dismiss);
+        }
         return this.works([
             [w => this.waitForPresence(By.xpath('//section[contains(@class,"chakra-modal__content")]'), {timeout: this.wait})],
-            [w => this.doDismiss({el: w.getRes(0), data: By.xpath('.//h2')},
-                {el: w.getRes(0), data: By.xpath(`.//button[${dismiss}]`)}), w => w.getRes(0)],
+            [w => this.doDismiss({el: w.getRes(0), data: By.xpath(`.//${options.heading}`)},
+                {el: w.getRes(0), data: options.dismiss}), w => w.getRes(0)],
             [w => this.sleep(this.opdelay), w => w.getRes(0)],
             [w => Promise.resolve(w.getRes(0) ? true : false)],
         ]);
