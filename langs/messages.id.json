@@ -143,6 +143,7 @@
   ["Window has been closed", "Window sudah ditutup"],
   ["Not logged in", "Belum login"],
   ["SIPD Penatausahaan is experiencing problem: %error%", "SIPD Penatausahaan mengalami gangguan: %error%"],
+  ["Retrying authentication in %delay% ms...", "Mengulang autentikasi dalam %delay% mili-detik..."],
   ["Select choice %value% is unavailable", "Pilihan select %value% tidak tersedia"],
   ["Select %select% has no option", "Select %select% tidak memiliki pilihan"],
   ["Budgeting %value% is not available", "Anggaran %value% tidak tersedia"],
