@@ -163,8 +163,8 @@ class Core extends WebRobot {
             [w => this.savePageSnapshot('login-pre')],
             [w => this.isContinueable(null, false)],
             [w => this.waitPage()],
-            [w => this.dismissAnnouncement()],
             [w => this.dismissUpdate()],
+            [w => this.dismissAnnouncement()],
         ]);
     }
 
@@ -262,14 +262,13 @@ class Core extends WebRobot {
                 w => !w.getRes(0).length],
             [w => this.findElements({el: w.getRes(1), data: By.xpath(`.//div[@class="container-txt-account-list"]/h1[text()="${role}"]/../../../button`)}),
                 w => !w.getRes(0).length],
-            [w => w.getRes(2)[idx].click(), w => !w.getRes(0).length && w.getRes(2).length],
-            [w => this.waitSpinner(w.getRes(1)), w => !w.getRes(0).length && w.getRes(2).length],
+            [w => this.confirmSubmission(w.getRes(2)[idx], {spinner: true, breakOnMessage: true}), w => !w.getRes(0).length && w.getRes(2).length],
             [w => this.findElements({el: w.getRes(1), data: By.xpath('.//div[@class="container-txt-account-list"]/h1')}),
                 w => !w.getRes(0).length && !w.getRes(2).length],
-            [w => this.getText(w.getRes(5)),
+            [w => this.getText(w.getRes(4)),
                 w => !w.getRes(0).length && !w.getRes(2).length],
             [w => Promise.reject(OperationError.create('User %username% does not have role %role%, but has %roles%',
-                {username, role, roles: w.getRes(6).join(', ')})),
+                {username, role, roles: w.getRes(5).join(', ')})),
                 w => !w.getRes(0).length && !w.getRes(2).length],
             [w => Promise.reject(OperationError.create('User %username% is not found', {username})),
                 w => w.getRes(0).length],
@@ -373,7 +372,7 @@ class Core extends WebRobot {
     /**
      * Do confirm submission.
      *
-     * @param {By} clicker The confirm clicker
+     * @param {By|Element} clicker The confirm clicker selector or element
      * @param {object} options Submit options
      * @param {string} options.spinner Spinner class name
      * @param {number} options.retry Number of retry, default to once
@@ -400,8 +399,11 @@ class Core extends WebRobot {
                 retry--;
                 this.works([
                     [w => this.clearMessages()],
-                    [w => this.waitAndClick(clicker)],
-                    [w => this.waitSpinner(w.getRes(1), typeof options.spinner === 'string' ? options.spinner : null), w => options.spinner],
+                    [w => clicker instanceof WebElement ? this.clickWait(clicker, false) : this.waitAndClick(clicker)],
+                    [w => this.waitSpinner(w.getRes(1), {
+                        spinner: typeof options.spinner === 'string' ? options.spinner : null,
+                        breakOnMessage: options.breakOnMessage,
+                    }), w => options.spinner],
                     [w => this.sleep(this.opdelay)],
                     [w => this.getLastMessage()],
                     [w => Promise.resolve(this.debug(dtag)(_('Form submit return %message%', {message: w.getRes(4)?.message}))), w => w.getRes(4)],
@@ -812,12 +814,14 @@ class Core extends WebRobot {
      * Click the element and wait for specified `opdelay` ms.
      *
      * @param {WebElement} el The element
-     * @returns {Promise<any>}
+     * @param {boolean} wait Wait for operation delay after clicking
+     * @returns {Promise<WebElement>}
      */
-    clickWait(el) {
+    clickWait(el, wait = true) {
         return this.works([
             [w => el.click()],
-            [w => this.sleep(this.opdelay)],
+            [w => this.sleep(this.opdelay), w => wait],
+            [w => Promise.resolve(el)],
         ]);
     }
 
@@ -930,11 +934,16 @@ class Core extends WebRobot {
      * Wait for SIPD Penatausahaan spinner to be gone.
      *
      * @param {WebElement} el Spinner container element
-     * @param {string|null} spinner Spinner class name
+     * @param {object|string|null} spinner Options or spinner class name
      * @returns {Promise<any>}
      */
-    waitSpinner(el, spinner = null) {
-        return this.waitForPresence({el, data: spinner ?? Core.ANIMATE_SPIN}, {presence: false, timeout: 0});
+    waitSpinner(el, options = null) {
+        options = options || {};
+        if (typeof options === 'string') {
+            options = {spinner: options};
+        }
+        return this.waitForPresence({el, data: options.spinner ?? Core.ANIMATE_SPIN},
+            {presence: false, timeout: 0, breakOnMessage: options.breakOnMessage});
     }
 
     /**
@@ -946,8 +955,9 @@ class Core extends WebRobot {
      * @param {object} options The options
      * @param {boolean} options.presence Presence state
      * @param {boolean} options.secured Check for login form to allow break on wait
+     * @param {boolean} options.breakOnMessage Break waiting when message arrived
      * @param {number} options.timeout Wait time out
-     * @returns {Promise<WebElement>}
+     * @returns {Promise<WebElement|undefined>}
      */
     waitForPresence(data, options = null) {
         options = options || {};
@@ -987,7 +997,19 @@ class Core extends WebRobot {
                         result = true;
                     }
                     if (result) {
-                        setTimeout(() => f(), this.loopdelay);
+                        if (options.breakOnMessage) {
+                            this.getLastMessage()
+                                .then(msg => {
+                                    if (msg) {
+                                        resolve();
+                                    } else {
+                                        setTimeout(() => f(), this.loopdelay);
+                                    }
+                                })
+                                .catch(err => reject(err));
+                        } else {
+                            setTimeout(() => f(), this.loopdelay);
+                        }
                     } else {
                         this.debug(dtag)(_('Wait for %state% %target% resolved with %res% in %duration% ms',
                             {state, target, res: options.sres ?? options.res, duration: delta}));
