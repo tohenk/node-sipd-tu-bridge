@@ -209,7 +209,28 @@ class Core extends WebRobot {
     doAuthenticate(username, password, role) {
         return new Promise((resolve, reject) => {
             let retry = 3;
-            const r = (e, s) => (e = (e instanceof Error ? e.message : e).toLowerCase(), e.includes(_(s)));
+            const m = (e, s) => (e = (e instanceof Error ? e.message : e).toLowerCase(), e.includes(_(s)));
+            const r = (e, f) => {
+                // retry on invalid captcha or disconnection
+                if (retry > 0 && (m(e, 'invalid captcha') || m(e, 'sambungan'))) {
+                    this.debug(dtag)(_('Retrying authentication in %delay% ms...', {delay: this.wait}));
+                    setTimeout(() => f(), this.wait);
+                } else {
+                    reject(e);
+                }
+            }
+            const e = (e, f) => {
+                // check if message is only informational but user actually logged in
+                this.isLoggedIn(false)
+                    .then(res => {
+                        if (res) {
+                            resolve();
+                        } else {
+                            r(e, f);
+                        }
+                    })
+                    .catch(err => reject(err));
+            }
             const f = () => {
                 retry--;
                 this.works([
@@ -217,15 +238,7 @@ class Core extends WebRobot {
                     [w => this.doSelectRole(username, role)],
                 ])
                 .then(() => resolve())
-                .catch(err => {
-                    // retry on invalid captcha or disconnection
-                    if (retry > 0 && (r(err, 'invalid captcha') || r(err, 'sambungan'))) {
-                        this.debug(dtag)(_('Retrying authentication in %delay% ms...', {delay: this.wait}));
-                        setTimeout(() => f(), this.wait);
-                    } else {
-                        reject(err);
-                    }
-                });
+                .catch(err => e(err, f));
             }
             f();
         });
@@ -255,8 +268,8 @@ class Core extends WebRobot {
             {
                 spinner: true,
                 prefillCallback: () => this.works([
-                    [w => this.driver.executeScript('SipdBridge?.dismissStatuses()')],
-                    [w => this.doDismissModal({heading: 'h4', dismiss: './/button/span/span[text()="Batalkan"]/../..'})],
+                    [w => this.dismissStatuses()],
+                    [w => this.dismissAccountSelect()],
                     [w => this.waitCaptcha()],
                 ]),
             }
@@ -715,6 +728,24 @@ class Core extends WebRobot {
     }
 
     /**
+     * Dismiss statuses.
+     *
+     * @returns {Promise<any>}
+     */
+    dismissStatuses() {
+        return this.driver.executeScript('SipdBridge?.dismissStatuses()');
+    }
+
+    /**
+     * Dismiss account select.
+     *
+     * @returns {Promise<any>}
+     */
+    dismissAccountSelect() {
+        return this.doDismissModal({heading: 'h4', dismiss: './/button/span/span[text()="Batalkan"]/../..'});
+    }
+
+    /**
      * Dismiss announcement.
      *
      * @returns {Promise<any>}
@@ -948,11 +979,9 @@ class Core extends WebRobot {
      */
     waitContent() {
         return this.works([
-            [w => this.waitForPresence(By.xpath('//div/button[@title="Bantuan"]/..'), {timeout: 0})],
+            [w => this.waitForPresence(By.xpath('//div[not(contains(@class,"hidden"))]/button[@title="Bantuan"]/..'), {timeout: 0})],
             [w => this.isStale(w.getRes(0))],
-            [w => w.getRes(0).getAttribute('class'), w => !w.getRes(1)],
-            [w => this.driver.executeScript(`arguments[0].classList.add('hidden')`, w.getRes(0)),
-                w => !w.getRes(1) && w.getRes(2) && !w.getRes(2).includes('hidden')],
+            [w => this.driver.executeScript(`arguments[0].classList.add('hidden')`, w.getRes(0)), w => !w.getRes(1)],
             [w => this.sleep(this.animdelay)],
         ]);
     }
